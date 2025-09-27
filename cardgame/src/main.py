@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse
 from app.models.db import Base, engine
 from app.game.endpoints import games_router
 from settings import settings
+from api import api_router 
 
 # Crear instancia de FastAPI
 app = FastAPI(title="HINJE FastAPI")
@@ -24,7 +25,7 @@ app.add_middleware(
 # Conexión a la DB y creación de tablas
 Base.metadata.create_all(engine)
 
-app.include_router(games_router, prefix="/games", tags=["games"])
+app.include_router(api_router)
 
 # Rutas de ejemplo
 @app.get("/", response_class=HTMLResponse)

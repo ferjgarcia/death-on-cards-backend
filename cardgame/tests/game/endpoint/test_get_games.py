@@ -1,7 +1,7 @@
 import requests
 import pytest
 from fastapi.testclient import TestClient
-from main import app  # Importa tu app FastAPI
+from main import app  
 
 client = TestClient(app)
 
