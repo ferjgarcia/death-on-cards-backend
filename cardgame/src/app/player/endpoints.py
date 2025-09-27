@@ -6,7 +6,7 @@ from app.models.db import get_db
 from app.player.schemas import PlayerIn, GameStateResponse
 from app.player.services import PlayerService
 
-player_router = APIRouter(prefix="/players", tags=["players"])
+player_router = APIRouter(prefix="/player", tags=["player"])
 
 def get_player_service(db: Session = Depends(get_db)) -> PlayerService:
     return PlayerService(db)
