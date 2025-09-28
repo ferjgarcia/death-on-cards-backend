@@ -1,21 +1,20 @@
+# backend/cardgame/src
+
 """Application main module."""
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from settings import settings
 
 # Importaciones
 from app.models.db import Base, engine
-#from settings import settings
 from api import api_router
-
 
 # Connecting to DB and creating tables
 Base.metadata.create_all(engine)
 
-
 # app
-app = FastAPI()
+app = FastAPI(title=settings.PROJECT_NAME)
 
 # Middleware CORS
 app.add_middleware(

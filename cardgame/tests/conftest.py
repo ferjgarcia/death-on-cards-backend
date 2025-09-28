@@ -4,43 +4,59 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from app.models.db import Base, get_db  # ¡Importa tu dependencia original!
+from app.models.db import Base, get_db
 from main import app
+from datetime import date
 
-
-# 1. --- CONFIGURACIÓN DE LA BASE DE DATOS DE PRUEBA ---
+# --- CONFIGURACIÓN DE LA BASE DE DATOS DE PRUEBA (sin cambios) ---
 SQLALCHEMY_DATABASE_URL = "sqlite:///./test.db"
 engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-# 2. --- SOBRESCRIBIR LA DEPENDENCIA get_db ---
-# Esta función reemplazará a 'get_db' en los endpoints durante los tests.
-def override_get_db():
-    try:
-        db = TestingSessionLocal()
-        yield db
-    finally:
-        db.close()
+# --- FIXTURE DE SESIÓN Y LIMPIEZA (sin cambios) ---
+@pytest.fixture(scope="function")
+def app():
+    """
+    Crea una instancia de la aplicación FastAPI fresca para cada test,
+    con la base de datos de prueba ya configurada.
+    """
+    # Importamos la app base DENTRO de la fixture
+    from main import app as main_app
 
-# Aquí ocurre la magia: le decimos a la app que use 'override_get_db'.
-# Cada vez que vea 'Depends(get_db)', usará esta función en su lugar.
-app.dependency_overrides[get_db] = override_get_db
+    def override_get_db():
+        try:
+            db = TestingSessionLocal()
+            yield db
+        finally:
+            db.close()
+    
+    # Aplicamos el override a esta instancia fresca de la app
+    main_app.dependency_overrides[get_db] = override_get_db
+    
+    yield main_app # El test se ejecuta con esta app configurada
+    
+    # Limpiamos el override después del test para no afectar a otros
+    main_app.dependency_overrides.clear()
 
-# 3. --- FIXTURE PARA MANEJAR LA SESIÓN Y LIMPIEZA ---
+# --- FIXTURE DE SESIÓN Y LIMPIEZA ---
 @pytest.fixture(scope="function")
 def db_session():
+    Base.metadata.create_all(bind=engine)
+    session = TestingSessionLocal()
+    yield session
+    session.close()
+    Base.metadata.drop_all(bind=engine)
+    
+# --- EL CLIENTE DE TEST AHORA DEPENDE DE LA FIXTURE 'app' ---
+@pytest.fixture
+def client(app, db_session): # Ahora pide la fixture 'app'
     """
-    Crea las tablas antes de cada test y las borra después,
-    asegurando un estado limpio.
+    Provee una instancia de TestClient usando una app fresca para cada test.
     """
-    # No es necesario borrar/crear aquí si cada test lo hace sobre una sesión fresca.
-    # Pero mantenerlo asegura un aislamiento MÁXIMO.
-    Base.metadata.create_all(bind=engine) # Asegura que las tablas existan
-    yield
-    Base.metadata.drop_all(bind=engine) # Limpia después del test
+    return TestClient(app)
 
 
-# 4. --- FIXTURE PARA PREPARAR DATOS (TU CÓDIGO, PERO USANDO LA SESIÓN DIRECTAMENTE) ---
+# --- FIXTURES DE DATOS (CORREGIDAS) ---
 @pytest.fixture
 def game_in_db(db_session): # Depende de la limpieza de db_session
     """
@@ -162,13 +178,3 @@ def in_progress_game_in_db(db_session):
     db.refresh(new_game)
     
     return new_game
-    
-
-# 5. --- CLIENTE DE TEST ---
-@pytest.fixture
-def client(db_session):
-    """
-    Provee una instancia de TestClient para hacer peticiones.
-    Depende de db_session para asegurar que la BD está limpia.
-    """
-    return TestClient(app)
