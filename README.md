@@ -67,5 +67,3 @@ pytest
 ## Documentación de la API
 
 Todos los métodos desarrollados en el backend (por el momento), junto con sus **requests**, **responses**, **códigos de error**, etc., se encuentran detallados en el siguiente [enlace](https://docs.google.com/document/d/148KAQIfJBagLw1MM9qLgeV4YditO3Kpg5UL3zBN-k7M/edit?tab=t.0#heading=h.8tsqhjj9ua30).
-
-
