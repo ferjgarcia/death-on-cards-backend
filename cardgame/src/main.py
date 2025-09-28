@@ -1,33 +1,34 @@
+# backend/cardgame/src
+
 """Application main module."""
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from settings import settings
 
 # Importaciones
 from app.models.db import Base, engine
-from app.game.endpoints import games_router
-from settings import settings
-from api import api_router 
+from api import api_router
 
-# Crear instancia de FastAPI
-app = FastAPI(title="HINJE FastAPI")
+# Connecting to DB and creating tables
+Base.metadata.create_all(engine)
 
-# Configuración de CORS (si lo necesitás)
+# app
+app = FastAPI(title=settings.PROJECT_NAME)
+
+# Middleware CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # O poner dominios específicos
+    allow_origins=["*"], #domain
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Conexión a la DB y creación de tablas
-Base.metadata.create_all(engine)
-
+# Register routers
 app.include_router(api_router)
 
-# Rutas de ejemplo
-@app.get("/", response_class=HTMLResponse)
-async def read_root():
-    return "<h1>Servidor FastAPI funcionando 🚀</h1>"
+@app.get("/")
+def read_root():
+    return {"Hello": "World"}
+

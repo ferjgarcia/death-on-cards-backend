@@ -1,17 +1,18 @@
+# backend/cardgame/src/app/game
+
 """Defines data transfer objects for game (DTOs)"""
 
-from dataclasses import dataclass
 from dataclasses import field as dataclass_field
+from dataclasses import dataclass
 from enum import Enum
 
 class GameStatus(str, Enum):
     CREATED = "CREATED"
     IN_PROGRESS = "IN PROGRESS"
     FINISHED = "FINISHED"
-    # CANCELED = 4 proxima funcionalidad
-
+    
 @dataclass
-class ListGameDTO: #en un futuro esto puede ser un GeneralGameDTO pq quizas lo usemos en mas endpoints, no es propio de listar
+class ListGameDTO: 
     id: int
     name: str
     is_public: bool
@@ -19,5 +20,15 @@ class ListGameDTO: #en un futuro esto puede ser un GeneralGameDTO pq quizas lo u
     max_players: int
     status: GameStatus
 
-    
+@dataclass
+class CreateGameRequestDTO:
+    """DTO de entrada: petición del frontend"""
+    partyname: str
+    maxplayer: str
+ 
+@dataclass   
+class CreateGameResponseDTO:
+    """DTO de salida: respuesta al frontend"""
+    party_id: int
+
     
