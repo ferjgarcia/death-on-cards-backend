@@ -37,7 +37,7 @@ pip install -r requirements.txt
 
 ## Desarrollo y Mantenimiento
 Levantar el Servidor (API): Una vez que todas las dependencias están instaladas, puedes iniciar el servidor de desarrollo utilizando uvicorn:
-**Asegúrate de estar en la carpeta backend/src/**
+**Asegúrate de estar en la carpeta backend/cardgame/src/**
 
 ```bash
 uvicorn main:app --reload

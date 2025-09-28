@@ -3,8 +3,18 @@
 """Game Schemas."""
 
 from pydantic import BaseModel, Field
+from app.game.dtos import ListGameDTO, GameStatus
+from typing import List
 
-# ACA TOMY
+class ListGameOut(BaseModel):
+    """
+    Schema for representing a list game
+    """
+    id: int
+    name: str
+    is_public: bool
+    num_players: int
+    max_players: int
 
 class CreateGameRequest(BaseModel):
     name: str = Field(..., max_length=20)

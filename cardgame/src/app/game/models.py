@@ -2,11 +2,14 @@
 
 """Game Models."""
 
-from sqlalchemy import Integer, String, Boolean
-from sqlalchemy.orm import mapped_column
+from sqlalchemy import Integer, String, Boolean, Table, Column, ForeignKey
+from sqlalchemy.orm import mapped_column, relationship
 from sqlalchemy.orm import Mapped
 from app.models.db import Base
 from sqlalchemy import CheckConstraint
+from typing import List
+from sqlalchemy import CheckConstraint
+from app.player.models import Player
 
 
 class Game(Base):
@@ -27,5 +30,6 @@ class Game(Base):
         CheckConstraint("max_players >= 2 AND max_players <= 6", name="max_players_range"),
         CheckConstraint("name IS NOT NULL AND LENGTH(name) <= 20", name="tags_name"),
     )
-
+    
+    player: Mapped[List["Player"]] = relationship("Player", back_populates="game", cascade="all, delete-orphan") 
     

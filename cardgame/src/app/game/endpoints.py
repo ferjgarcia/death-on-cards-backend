@@ -7,10 +7,29 @@ from sqlalchemy.orm import Session
 from app.game.schemas import CreateGameRequest, GameCreatedResponse
 from app.game.services import GameService
 from app.models.db import get_db
+from typing import List, Optional
+from app.game.models import Game
+from app.game.schemas import ListGameOut
+from app.game.utils import db_game_2_game_out
 
 games_router = APIRouter(prefix="/games", tags=["games"])
 
-# ACA TOMY
+@games_router.get(path="")
+async def list_games(db=Depends(get_db)) -> List[ListGameOut]:
+    (
+        """
+        Retrieve a list of all games.
+
+        Returns
+        -------
+        List[ListGameOut]
+            A list of games with their status, player count, and visibility.
+        """
+    )
+    return [
+        db_game_2_game_out(game)
+        for game in GameService(db).get_games_with_host(1)
+    ]
 
 @games_router.post(
     path="",
