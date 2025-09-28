@@ -23,12 +23,12 @@ class ListGameDTO:
 @dataclass
 class CreateGameRequestDTO:
     """DTO de entrada: petición del frontend"""
-    partyname: str
-    maxplayer: str
+    game_name: str
+    max_players: int
  
 @dataclass   
 class CreateGameResponseDTO:
     """DTO de salida: respuesta al frontend"""
-    party_id: int
+    game_id: int
 
     

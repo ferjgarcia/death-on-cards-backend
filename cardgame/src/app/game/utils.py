@@ -23,5 +23,4 @@ def db_game_2_game_out(db_game: Game) -> ListGameOut:
         is_public=db_game.is_public,
         num_players=db_game.num_players,
         max_players=db_game.max_players,
-        #status=db_game.status, #no se necesita
     )
