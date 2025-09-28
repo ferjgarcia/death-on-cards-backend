@@ -1,3 +1,5 @@
+#backend/cardgame/src
+
 """Defines project settings"""
 
 from enum import Enum
