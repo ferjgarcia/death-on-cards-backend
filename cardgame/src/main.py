@@ -1,36 +1,34 @@
+# backend/cardgame/src
+
+"""Application main module."""
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
-
-from app.models.db import Base, engine
 from settings import settings
 
-# Import models so tables get registered
-import app.models
-from app.game.models import Game
+# Importaciones
+from app.models.db import Base, engine
+from api import api_router
 
-# Import endpoints
-from app.game.endpoints import router as game_router
-
-app = FastAPI(title=settings.PROJECT_NAME)
-
-# incluir rutas
-app.include_router(game_router)
-
+# Connecting to DB and creating tables
 Base.metadata.create_all(engine)
 
+# app
 app = FastAPI(title=settings.PROJECT_NAME)
 
+# Middleware CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["*"], #domain
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-app.include_router(game_router)
+# Register routers
+app.include_router(api_router)
 
-@app.get("/", response_class=HTMLResponse)
-async def home():
-    return "<h1>API is running!</h1>"
+@app.get("/")
+def read_root():
+    return {"Hello": "World"}
+
