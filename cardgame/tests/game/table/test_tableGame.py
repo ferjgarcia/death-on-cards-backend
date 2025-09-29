@@ -5,10 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.exc import IntegrityError, DataError
 from app.game.models import Game
-from test_models import session
-
-
-from app.models.db import Base
+from conftest import db_session as session
     
 def test_table_game(session):
     # Create game

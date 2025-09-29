@@ -3,10 +3,14 @@
 """Defines project settings"""
 
 from enum import Enum
-
+import os
 from pydantic import IPvAnyAddress, PositiveInt
 from pydantic_settings import BaseSettings
 
+# --- CONFIGURATION JWT  ---
+SECRET_KEY = os.environ.get("SECRET_KEY", "IngSoft1-HINJE")
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 # Token for 24 hs
 
 class LoggingEnum(str, Enum):
     """Logging configuration Enum."""

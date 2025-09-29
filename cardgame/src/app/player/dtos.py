@@ -11,19 +11,13 @@ class Rol(str, Enum):
     ACCOMPLICE = "ACCOMPLICE"
 
 @dataclass
-class PlayerInGameDTO:
-    id: int
-    name: str
-    avatar_id: int
-    rol: Rol
-    is_host: bool
-
-@dataclass
-class PlayerJoinGameDTO:
-    id: int
+class PlayerDTO:
     name: str
     avatar_id: int
     birthday: date
+    rol: Rol
+    is_host: bool
 
-    
+
+
     
