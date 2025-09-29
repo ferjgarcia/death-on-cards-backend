@@ -22,8 +22,6 @@ class CreateGameRequest(BaseModel):
 
 class GameCreatedResponse(BaseModel):
     game_id: int
-    max_players: int
-    name: str
 
 
 

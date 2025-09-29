@@ -34,7 +34,7 @@ class Player(Base):
 
     __table_args__ = (
         CheckConstraint("LENGTH(name) <= 20", name="tags_name"),
-        CheckConstraint("avatar_id >=1 AND avatar_id <=6", name="tags_avatars"),
+        CheckConstraint("avatar_id >=0 AND avatar_id <=9", name="tags_avatars"),
     )
 
     

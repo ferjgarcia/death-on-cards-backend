@@ -47,9 +47,7 @@ def create_game_endpoint(
             max_players=request.max_players
         )
         return {
-                "game_id": game_id,
-                "name": request.name,
-                "max_players": request.max_players
+                "game_id": game_id
             }
     except Exception as e:
         raise HTTPException(

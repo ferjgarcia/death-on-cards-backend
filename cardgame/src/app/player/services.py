@@ -22,7 +22,7 @@ class PlayerService:
             birthday=player_dto.birthday,
             game_id=game_id,
             is_host=is_host,
-            rol=Rol.DETECTIVE
+            rol=rol #aqui modifiquedifiqué esto (antes era Rol.PLAYER)
         )
         self.db.add(new_player)
         self.db.commit()
@@ -64,3 +64,5 @@ class PlayerService:
             "player": game.player,
             "token": player_token               
         }
+        #no me esta dejando darle en crear partida, si esta como bloqueado
+       #hay una sola partida

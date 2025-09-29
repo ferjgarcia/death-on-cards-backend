@@ -52,7 +52,7 @@ def test_player_wrong_avatar(session):
     # Create Player
     new_player = Player(
         name="Pampita",
-        avatar_id=7,
+        avatar_id=11111,
         birthday=date.today(),
         rol="MURDERER",
         is_host=False,
