@@ -22,7 +22,7 @@ class PlayerService:
             birthday=player_dto.birthday,
             game_id=game_id,
             is_host=is_host,
-            rol=rol
+            rol=Rol.DETECTIVE
         )
         self.db.add(new_player)
         self.db.commit()
