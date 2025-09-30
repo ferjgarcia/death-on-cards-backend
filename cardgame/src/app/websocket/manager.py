@@ -1,0 +1,90 @@
+from typing import Dict, List, Any
+from fastapi import WebSocket
+import logging
+
+logger = logging.getLogger(__name__)
+
+class GameWebSocketManager:
+    """
+    Manages WebSocket connections for multiple game rooms.
+    """
+    def __init__(self):
+        self.active_connections: Dict[int, Dict[str, WebSocket]] = {}
+    
+    async def connect(self, websocket: WebSocket, game_id: int, player_id: str):
+        """
+        Adds a new WebSocket connection for a specific game and player.
+        """
+        # Add the new connection
+        await websocket.accept()
+        
+        if game_id not in self.active_connections:
+            self.active_connections[game_id] = {}
+        
+        # Map player_id to its WebSocket connection
+        self.active_connections[game_id][player_id] = websocket
+        logger.info(f"Player {player_id} connected to game {game_id}.")
+    
+    def disconnect(self, game_id: int, player_id: str):
+        """
+        Removes a WebSocket connection for a specific game and player.
+        """
+        if game_id in self.active_connections and player_id in self.active_connections[game_id]:
+            del self.active_connections[game_id][player_id]
+            logger.info(f"Player {player_id} disconnected from game {game_id}.")
+            
+            # If no players left in the game, remove the game entry
+            if not self.active_connections[game_id]:
+                del self.active_connections[game_id]
+                logger.info(f"Game room {game_id} is now empty and has been cleaned up.")
+
+    async def send_message_to_player(self, message: Any, game_id: int, player_id: str):
+        """
+        Sends a message to a specific player in a game.
+        """
+        if game_id in self.active_connections and player_id in self.active_connections[game_id]:
+            websocket = self.active_connections[game_id][player_id]
+            await websocket.send_json(message)
+        else:
+            logger.warning(f"Player {player_id} not found in game {game_id} for personal message.")
+            
+    async def notify_player_joined(self, game_id: int, player_data: dict, game_state: dict):
+        """
+        Notify all clients in a game room that a new player has joined.
+        """
+        message = {
+            "type": "player_joined",
+            "game_id": game_id,
+            "player": player_data,
+            "game_state": game_state,
+            "timestamp": None  # You can add timestamp if needed
+        }
+        await self.broadcast_to_game(message, game_id)
+    
+    async def notify_game_update(self, game_id: int, game_state: dict):
+        """
+        Notify all clients in a game room about a game state update.
+        """
+        message = {
+            "type": "game_update",
+            "game_id": game_id,
+            "game_state": game_state,
+            "timestamp": None  # You can add timestamp if needed
+        }
+        await self.broadcast_to_game(message, game_id)
+
+    async def broadcast_to_game(self, message: Any, game_id: int):
+        """
+        Broadcasts a message to all players in a specific game.
+        """
+        if game_id in self.active_connections:
+            # Iterate over a copy of the connections to avoid modification during iteration
+            for player_id, websocket in self.active_connections[game_id].items():
+                try:
+                    await websocket.send_json(message)
+                except Exception:
+                    # If sending fails, log the error but do not crash.
+                    # We could also consider removing the connection if it fails.
+                    logger.error(f"Failed to send message to player {player_id} in game {game_id}.")
+
+websocket_manager = GameWebSocketManager()
