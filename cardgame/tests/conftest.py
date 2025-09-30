@@ -8,19 +8,19 @@ from app.models.db import Base, get_db
 from main import app
 from datetime import date
 
-# --- CONFIGURACIÓN DE LA BASE DE DATOS DE PRUEBA (sin cambios) ---
+# --- TEST DATABASE CONFIGURATION (unchanged) ---
 SQLALCHEMY_DATABASE_URL = "sqlite:///./test.db"
 engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-# --- FIXTURE DE SESIÓN Y LIMPIEZA (sin cambios) ---
+# --- SESSION AND CLEANUP FIXTURE (unchanged) ---
 @pytest.fixture(scope="function")
 def app():
     """
-    Crea una instancia de la aplicación FastAPI fresca para cada test,
-    con la base de datos de prueba ya configurada.
+    Creates a fresh FastAPI application instance for each test,
+    with the test database already configured.
     """
-    # Importamos la app base DENTRO de la fixture
+    # Import the base app INSIDE the fixture
     from main import app as main_app
 
     def override_get_db():
@@ -30,15 +30,15 @@ def app():
         finally:
             db.close()
     
-    # Aplicamos el override a esta instancia fresca de la app
+    # Apply the override to this fresh app instance
     main_app.dependency_overrides[get_db] = override_get_db
     
-    yield main_app # El test se ejecuta con esta app configurada
+    yield main_app # The test runs with this configured app
     
-    # Limpiamos el override después del test para no afectar a otros
+    # Clear the override after the test to avoid affecting others
     main_app.dependency_overrides.clear()
 
-# --- FIXTURE DE SESIÓN Y LIMPIEZA ---
+# --- SESSION AND CLEANUP FIXTURE ---
 @pytest.fixture(scope="function")
 def db_session():
     Base.metadata.create_all(bind=engine)
@@ -47,25 +47,24 @@ def db_session():
     session.close()
     Base.metadata.drop_all(bind=engine)
     
-# --- EL CLIENTE DE TEST AHORA DEPENDE DE LA FIXTURE 'app' ---
+# --- THE TEST CLIENT NOW DEPENDS ON THE 'app' FIXTURE ---
 @pytest.fixture
-def client(app, db_session): # Ahora pide la fixture 'app'
+def client(app, db_session): # Now requests the 'app' fixture
     """
-    Provee una instancia de TestClient usando una app fresca para cada test.
+    Provides a TestClient instance using a fresh app for each test.
     """
     return TestClient(app)
 
 
-# --- FIXTURES DE DATOS (CORREGIDAS) ---
+# --- DATA FIXTURES (CORRECTED) --
 @pytest.fixture
-def game_in_db(db_session): # Depende de la limpieza de db_session
+def game_in_db(db_session): 
     """
-    PREPARA el estado para los tests.
-    Crea una partida directamente en la BD de prueba.
+    SETS UP the state for the tests.
+    Creates a game directly in the test DB.
     """
     from app.game.models import Game
-    
-    # Obtenemos una sesión de nuestra BD de prueba
+
     db = TestingSessionLocal()
 
     new_game = Game(
@@ -78,13 +77,12 @@ def game_in_db(db_session): # Depende de la limpieza de db_session
     db.commit()
     db.refresh(new_game)
     
-    # Cerramos la sesión que usamos para la preparación
     db.close()
     
     return new_game
 
 @pytest.fixture
-def full_game_in_db(db_session): # Depende de la limpieza de db_session
+def full_game_in_db(db_session): 
     """
     PREPARA el estado para los tests.
     Crea una partida directamente en la BD de prueba.
@@ -93,7 +91,6 @@ def full_game_in_db(db_session): # Depende de la limpieza de db_session
     from app.player.models import Player
     from datetime import date
     
-    # Obtenemos una sesión de nuestra BD de prueba
     db = TestingSessionLocal()
 
     new_game = Game(
@@ -131,7 +128,6 @@ def full_game_in_db(db_session): # Depende de la limpieza de db_session
     db.commit()
     db.refresh(new_game)
     
-    # Cerramos la sesión que usamos para la preparación
     db.close()
     
     return new_game
@@ -146,7 +142,6 @@ def in_progress_game_in_db(db_session):
     from app.player.models import Player
     from datetime import date
     
-    # Obtenemos una sesión de nuestra BD de prueba
     db = TestingSessionLocal()
 
     new_game = Game(

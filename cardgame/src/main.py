@@ -6,7 +6,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from settings import settings
 
-# Importaciones
 from app.models.db import Base, engine
 from api import api_router
 

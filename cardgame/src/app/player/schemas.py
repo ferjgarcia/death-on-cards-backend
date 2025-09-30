@@ -13,7 +13,7 @@ class PlayerIn(BaseModel):
     avatar_id: int
     birthday: date
     
-    # Esto le permite a Pydantic leer los datos desde un objeto (ej: un modelo SQLAlchemy)
+    # This allows Pydantic to read data from an object (e.g., a SQLAlchemy model).
     model_config = ConfigDict(from_attributes=True)
         
 class PlayerInGameResponse(BaseModel):
@@ -26,7 +26,6 @@ class PlayerInGameResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-# Deberia tomarlo de GameDTO
 class GameStateResponse(BaseModel):
     id: int
     name: str

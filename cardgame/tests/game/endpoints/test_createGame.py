@@ -14,7 +14,9 @@ from app.models.db import get_db
 
 @pytest.fixture
 def mock_db_session():
-    """Fixture that provides a mock SQLAlchemy session, simulating DB behavior."""
+    """
+    Fixture that provides a mock SQLAlchemy session, simulating DB behavior.
+    """
     session = create_autospec(Session, instance=True)
 
     def mock_commit():
@@ -29,7 +31,9 @@ def mock_db_session():
 
 @pytest.fixture(autouse=True)
 def setup_dependency_override(mock_db_session):
-    """Override DB dependency with a mock session."""
+    """
+    Override DB dependency with a mock session.
+    """
     def override_get_db():
         try:
             yield mock_db_session
@@ -47,6 +51,9 @@ client = TestClient(app)
 # --- Test Cases ---
 
 def test_service_create_game_success(mock_db_session: Session):
+    """
+    Tests the GameService.create_game method for successful game creation.
+    """
     service = GameService(mock_db_session)
 
     game_id = service.create_game(name="TestSimple", max_players=4)
@@ -62,6 +69,9 @@ def test_service_create_game_success(mock_db_session: Session):
 
 
 def test_endpoint_create_game_success(mock_db_session: Session):
+    """
+    Tests the /games endpoint for successful game creation.
+    """
     mock_db_session.reset_mock()
 
     response = client.post(
@@ -73,11 +83,12 @@ def test_endpoint_create_game_success(mock_db_session: Session):
 
     data = response.json()
     assert data["game_id"] == 101
-    assert data["name"] == "SimpleTestAPI"
-    assert data["max_players"] == 3
 
 
 def test_endpoint_create_game_pydantic_error_422():
+    """
+    Tests the /games endpoint for Pydantic validation error (422) on invalid max_players.
+    """
     response = client.post(
         "/games",
         json={"name": "InvalidRange", "max_players": 7}

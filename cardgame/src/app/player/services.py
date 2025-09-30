@@ -10,10 +10,16 @@ from datetime import datetime, timedelta, timezone
 
 
 class PlayerService:
+    """
+    Service class for player-related operations.
+    """
     def __init__(self, db):
         self.db = db
     
     def create_player(self, player_dto: PlayerIn, game_id: int = None, rol: Rol = None) -> Player:
+        """
+        Create a new player in the database and generate an authentication token.
+        """
         is_host =  self.count_players_in_game(game_id) == 0
 
         new_player = Player(
@@ -22,13 +28,13 @@ class PlayerService:
             birthday=player_dto.birthday,
             game_id=game_id,
             is_host=is_host,
-            rol=rol #aqui modifiquedifiqué esto (antes era Rol.PLAYER)
+            rol=rol
         )
         self.db.add(new_player)
         self.db.commit()
         self.db.refresh(new_player)
         
-        # --- Creación del Token ---
+        # --- Token Creation ---
         expires_delta = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         to_encode = {
             "sub": str(new_player.id),
@@ -64,5 +70,3 @@ class PlayerService:
             "player": game.player,
             "token": player_token               
         }
-        #no me esta dejando darle en crear partida, si esta como bloqueado
-       #hay una sola partida

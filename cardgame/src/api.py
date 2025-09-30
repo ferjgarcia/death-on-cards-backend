@@ -5,8 +5,6 @@
 from fastapi import APIRouter
 from app.game.endpoints import games_router
 from app.player.endpoints import player_router
-
-# 
 from app.websocket.endpoints import websocket_router
 
 api_router = APIRouter()

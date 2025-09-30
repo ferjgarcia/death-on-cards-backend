@@ -1,14 +1,13 @@
-# tests/test_game_endpoints.py
 import pytest
 from fastapi.testclient import TestClient
-from main import app   # tu aplicación FastAPI
+from main import app   # your FastAPI application
 from settings import SECRET_KEY, ALGORITHM
 from jose import jwt
 
 client = TestClient(app)
 
-def test_create_first_player(game_in_db, client): # No olvides pedir la fixture 'client'
-    """El primer jugador agregado debería ser el host/owner."""
+def test_create_first_player(game_in_db, client): # Don't forget to request the 'client' fixture
+    """The first player added should be the host/owner."""
     player_data = {
         "name": "Alice",
         "avatar_id": 1,
@@ -23,66 +22,66 @@ def test_create_first_player(game_in_db, client): # No olvides pedir la fixture 
     
     assert response.status_code == 201
     
-    # --- Aquí empiezan los nuevos asserts ---
+    # --- New assertions start here ---
     data = response.json()
 
-    # 1. Verificamos la estructura general de la respuesta (la partida)
+    # 1. Verify the general structure of the response (the game)
     assert "id" in data
     assert data["id"] == game_in_db.id
     assert "player" in data
     
-    # 2. Verificamos la lista de jugadores
+    # 2. Verify the player list
     players_list = data["player"]
     assert isinstance(players_list, list)
     assert len(players_list) == 1
 
-    # 3. Verificamos los datos del primer y único jugador en la lista
+    # 3. Verify the data of the first and only player in the list
     first_player = players_list[0]
     assert first_player["name"] == "Alice"
     assert first_player["is_host"] is True
 
 def test_create_second_player_is_not_host(game_in_db, client):
-    """El segundo jugador agregado NO debería ser el host."""
-    # 1. Creamos el primer jugador (Alice)
+    """The second player added should NOT be the host."""
+    # 1. Create the first player (Alice)
     client.post(
         "/player/",
         json={"name": "Profesora Laura", "avatar_id": 1, "birthday": "1980-01-01"},
         params={"game_id": game_in_db.id}
     )
 
-    # 2. Creamos el segundo jugador (Bob)
+    # 2. Create the second player (Bob)
     response = client.post(
         "/player/",
         json={"name": "Pepe", "avatar_id": 2, "birthday": "2000-02-02"},
         params={"game_id": game_in_db.id}
     )
 
-    # 3. Verificamos el estado final
+    # 3. Verify the final state
     assert response.status_code == 201
     data = response.json()
     
-    assert len(data["player"]) == 2 # Ahora debería haber dos jugadores
+    assert len(data["player"]) == 2 # Now there should be two players
     
-    # Verificamos los datos del segundo jugador
+    # Verify the second player's data
     bob_data = data["player"][1]
     assert bob_data["name"] == "Pepe"
     assert bob_data["is_host"] is False
     
 def test_join_nonexistent_game_fails(client):
-    """Intentar unirse a una partida que no existe debería dar un error 404."""
+    """Attempting to join a non-existent game should return a 404 error."""
     player_data = {"name": "Charlie", "avatar_id": 3, "birthday": "2000-03-03"}
     
     response = client.post(
         "/player/",
         json=player_data,
-        params={"game_id": 9999} # Un ID que seguramente no existe
+        params={"game_id": 9999} # An ID that surely does not exist
     )
     
     assert response.status_code == 404
     assert response.json()["detail"] == "Game not found after player creation"
     
 def test_join_full_game_fails(full_game_in_db, client):
-    """Intentar unirse a una partida llena debería fallar."""
+    """Attempting to join a full game should fail."""
     player_data = {"name": "David", "avatar_id": 4, "birthday": "2000-04-04"}
     
     response = client.post(
@@ -91,12 +90,12 @@ def test_join_full_game_fails(full_game_in_db, client):
         params={"game_id": full_game_in_db.id}
     )
     
-    # El código de error podría ser 400 (Bad Request) o 409 (Conflict)
+    # The error code could be 400 (Bad Request) or 409 (Conflict)
     assert response.status_code == 400 
     assert "full" in response.json()["detail"]
     
 def test_join_in_progress_game_fails(in_progress_game_in_db, client):
-    """Intentar unirse a una partida en progreso debería fallar."""
+    """Attempting to join an in-progress game should fail."""
     player_data = {"name": "Eva", "avatar_id": 5, "birthday": "2000-05-05"}
     
     response = client.post(
@@ -110,7 +109,7 @@ def test_join_in_progress_game_fails(in_progress_game_in_db, client):
 
 
 def test_create_player_response_includes_valid_format_token(game_in_db, client):
-    """Verifica que la respuesta de creación de jugador incluye un token con formato JWT."""
+    """Verifies that the player creation response includes a token with JWT format."""
     player_data = {"name": "Carlos", "avatar_id": 3, "birthday": "2000-03-03"}
     
     response = client.post(
@@ -122,20 +121,20 @@ def test_create_player_response_includes_valid_format_token(game_in_db, client):
     assert response.status_code == 201
     data = response.json()
 
-    # 1. Verificamos que la clave 'token' existe en la respuesta
+    # 1. Verify that the 'token' key exists in the response
     assert "token" in data
     
     token = data["token"]
     
-    # 2. Verificamos que el token es un string no vacío
+    # 2. Verify that the token is a non-empty string
     assert isinstance(token, str)
     assert len(token) > 0
     
-    # 3. Verificamos que tiene el formato de un JWT (tres partes separadas por puntos)
+    # 3. Verify that it has the format of a JWT (three parts separated by dots)
     assert token.count('.') == 2
     
 def test_token_contains_correct_player_and_game_info(game_in_db, client):
-    """Decodifica el token y verifica que contiene el player_id y game_id correctos."""
+    """Decodes the token and verifies that it contains the correct player_id and game_id."""
     player_data = {"name": "Diana", "avatar_id": 4, "birthday": "2000-04-04"}
     
     response = client.post(
@@ -147,20 +146,20 @@ def test_token_contains_correct_player_and_game_info(game_in_db, client):
     data = response.json()
     token = data["token"]
 
-    # 1. Decodificar el token.
-    # jwt.decode verifica automáticamente la firma y la fecha de expiración.
-    # Si algo falla (firma inválida, token expirado), lanzará una excepción y el test fallará.
+    # 1. Decode the token.
+    # jwt.decode automatically verifies the signature and expiration date.
+    # If something fails (invalid signature, expired token), it will raise an exception and the test will fail.
     payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     
-    # 2. Verificar el contenido (los "claims")
-    # Obtenemos el ID del jugador recién creado desde la respuesta de la API
+    # 2. Verify the content (the "claims")
+    # Get the ID of the newly created player from the API response
     created_player_id = data["player"][0]["id"]
     
-    # El 'sub' (subject) del token debe ser el ID del jugador
+    # The 'sub' (subject) of the token must be the player ID
     assert payload["sub"] == str(created_player_id)
     
-    # El 'game_id' del token debe ser el ID de la partida a la que se unió
+    # The 'game_id' of the token must be the ID of the game joined
     assert payload["game_id"] == game_in_db.id
     
-    # Verificamos que tiene una fecha de expiración
+    # Verify that it has an expiration date
     assert "exp" in payload

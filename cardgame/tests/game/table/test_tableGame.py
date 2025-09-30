@@ -8,6 +8,9 @@ from app.game.models import Game
 from conftest import db_session as session
     
 def test_table_game(session):
+    """
+    Test basic creation of a Game record in the database.
+    """
     # Create game
     new_game = Game(
         name="Test Game",
@@ -28,6 +31,9 @@ def test_table_game(session):
     
     
 def test_name_too_long(session):
+    """
+    Test that creating a Game with a name exceeding the max length fails.
+    """
     long_name = "X" * 25
     fail_game = Game(
         name=long_name,
@@ -42,6 +48,9 @@ def test_name_too_long(session):
     session.rollback()
     
 def test_game_excess_max_players(session):
+    """
+    Test that creating a Game with max_players exceeding allowed limit fails.
+    """
     
     fail_game = Game(
         name="Coca party",
@@ -57,6 +66,9 @@ def test_game_excess_max_players(session):
     
         
 def test_game_num_players_too_low(session):
+    """
+    Test that creating a Game with max_players below allowed limit fails.
+    """
     
     fail_game = Game(
         name="1-player",
@@ -71,6 +83,9 @@ def test_game_num_players_too_low(session):
     session.rollback()
     
 def test_game_null_name(session):
+    """
+    Test that creating a Game with a null name fails.
+    """
     fail_game = Game(
         name= None,
         is_public=True,
@@ -79,7 +94,7 @@ def test_game_null_name(session):
     )
     session.add(fail_game)
 
-    # En SQLite suele levantar DataError, en otros motores puede ser IntegrityError
+    # SQLite rise a DataError, its can be a IntegrityError
     with pytest.raises((DataError, IntegrityError)):
         session.commit()
     session.rollback()

@@ -7,7 +7,7 @@ from datetime import date
 from conftest import db_session as session
 
 def test_table_player(session):
-    # Create Player
+    # Create a Player
     new_player = Player(
         name="Juanpa",
         avatar_id=1,
@@ -49,7 +49,7 @@ def test_player_long_name(session):
     session.rollback()
 
 def test_player_wrong_avatar(session):
-    # Create Player
+    # Create a Player
     new_player = Player(
         name="Pampita",
         avatar_id=11111,
@@ -65,7 +65,7 @@ def test_player_wrong_avatar(session):
     session.rollback()
 
 def test_player_text_avatar(session):
-    # Create Player
+    # Create a Player
     new_player = Player(
         name="Pampita",
         avatar_id="pepe",
