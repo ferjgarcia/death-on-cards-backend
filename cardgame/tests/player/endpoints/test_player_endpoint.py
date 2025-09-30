@@ -1,12 +1,13 @@
 import pytest
 from fastapi.testclient import TestClient
-from main import app   # your FastAPI application
+from main import app
 from settings import SECRET_KEY, ALGORITHM
 from jose import jwt
+import logging
 
 client = TestClient(app)
 
-def test_create_first_player(game_in_db, client): # Don't forget to request the 'client' fixture
+def test_create_first_player(game_in_db, client):
     """The first player added should be the host/owner."""
     player_data = {
         "name": "Alice",
@@ -163,3 +164,46 @@ def test_token_contains_correct_player_and_game_info(game_in_db, client):
     
     # Verify that it has an expiration date
     assert "exp" in payload
+
+def test_create_player_succeeds_when_websocket_fails(client, game_in_db, monkeypatch, caplog):
+    """
+    Verify that the create_player endpoint is working correctly (returns 201)
+    even if the WebSocket notification throws an exception.
+    """
+    # --- ARRANGE ---
+
+    # 1. We create our "stunt double" that always fails.
+    def mock_notify_player_joined_that_fails(*args, **kwargs):
+        """This function will replace the real one and throw an error."""
+        raise RuntimeError("Simulated WebSocket Connection Error")
+
+    # 2. We use monkeypatch to replace the real method with our double.
+    # Make sure the string path is correct for your project.
+    # It is the path to the 'websocket_manager' instance that your player endpoint imports.
+
+    monkeypatch.setattr(
+        "app.player.endpoints.websocket_manager.notify_player_joined", 
+        mock_notify_player_joined_that_fails
+    )
+    
+    # 3. We configure the log recorder to capture errors.
+    caplog.set_level(logging.ERROR)
+    
+    player_data = {"name": "ResilientPlayer", "avatar_id": 2, "birthday": "2000-01-01"}
+
+    # --- ACT ---
+    
+    # 4. We execute the request. It is expected to call our fake method.
+    response = client.post(
+        f"/player/?game_id={game_in_db.id}",
+        json=player_data
+    )
+
+    # --- ASSERT ---
+
+    # 5. The most important assertion: the HTTP request was successful.
+    assert response.status_code == 201
+    
+    # 6. We verify that the error we simulated was logged.
+    assert "Error sending WebSocket notification" in caplog.text
+    assert "Simulated WebSocket Connection Error" in caplog.text
