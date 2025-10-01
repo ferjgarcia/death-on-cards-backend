@@ -79,7 +79,7 @@ class GameService:
         player_service = PlayerService(self._db)
         return player_service.get_info_game(game_id)
         
-    def start_game(self, game_id: int, player_id: int): 
+    def start_game(self, game_id: int, player_id: int):
         game = self._db.query(Game).filter(Game.id == game_id).first()
         if not game:
             raise HTTPException(status_code=404, detail="Game not found")
@@ -96,4 +96,7 @@ class GameService:
 
         game.status = "IN_PROGRESS"
         self._db.commit()
-        return {"message": "Game started"}
+        self._db.refresh(game) 
+
+        return game  
+

@@ -14,6 +14,7 @@ from app.game.utils import db_game_2_game_out
 from jose import jwt
 from settings import SECRET_KEY, ALGORITHM
 from jose import JWTError
+from app.player.services import PlayerService
 from fastapi.security import OAuth2PasswordBearer
 
 games_router = APIRouter(prefix="/games", tags=["games"])
@@ -59,7 +60,8 @@ def create_game_endpoint(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error creating game"
         ) from e
-        
+
+
 @games_router.post("/start")
 async def start_game(
     db: Session = Depends(get_db),
@@ -91,11 +93,37 @@ async def start_game(
         game_id = payload.get("game_id")
 
         service = GameService(db)
-        return service.start_game(game_id, player_id)
+        game = service.start_game(game_id, player_id)  # cambia estado en DB a IN_PROGRESS
+
+        # Construir el nuevo estado del juego
+        game_state_dict = {
+            "id": game.id,
+            "name": game.name,
+            "status": game.status,
+            "players": [
+                {
+                    "id": player.id,
+                    "name": player.name,
+                    "is_host": player.is_host,
+                    "rol": player.rol,
+                    "avatar_id": player.avatar_id,
+                    "birthday": player.birthday.isoformat() if player.birthday else None
+                } for player in game.player
+            ],
+            "max_players": getattr(game, 'max_players', 0),
+            "current_players": len(game.player)
+        }
+
+        from app.websocket.manager import websocket_manager
+
+        await websocket_manager.notify_game_start(
+            game_id=game_id,
+            game_state=game_state_dict
+        )
+
+        return {"message": "Game started successfully"}
 
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
-      
-
