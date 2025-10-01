@@ -6,6 +6,7 @@ from app.game.models import Game, Player
 from typing import List
 from app.game.dtos import ListGameDTO
 from sqlalchemy import func
+from fastapi import HTTPException
 
 class GameService:
     """Handles business logic related to Game entities."""
@@ -77,7 +78,22 @@ class GameService:
         from app.player.services import PlayerService
         player_service = PlayerService(self._db)
         return player_service.get_info_game(game_id)
-    
+        
+    def start_game(self, game_id: int, player_id: int): 
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
 
+        player = self._db.query(Player).filter(Player.id == player_id, Player.game_id == game_id).first()
+        if not player:
+            raise HTTPException(status_code=404, detail="Player not found in this game")
 
+        if not player.is_host:
+            raise HTTPException(status_code=403, detail="Only the host can start the game")
 
+        if game.status != "CREATED":
+            raise HTTPException(status_code=409, detail="Game already started or finished")
+
+        game.status = "IN_PROGRESS"
+        self._db.commit()
+        return {"message": "Game started"}

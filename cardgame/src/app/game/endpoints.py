@@ -11,8 +11,13 @@ from typing import List, Optional
 from app.game.models import Game
 from app.game.schemas import ListGameOut
 from app.game.utils import db_game_2_game_out
+from jose import jwt
+from settings import SECRET_KEY, ALGORITHM
+from jose import JWTError
+from fastapi.security import OAuth2PasswordBearer
 
 games_router = APIRouter(prefix="/games", tags=["games"])
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")  
 
 @games_router.get(path="")
 async def list_games(db=Depends(get_db)) -> List[ListGameOut]:
@@ -55,57 +60,42 @@ def create_game_endpoint(
             detail="Error creating game"
         ) from e
         
-        
+@games_router.post("/start")
+async def start_game(
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme)
+):
+    """
+    Start a game if the requesting player (identified by the token in Authorization header)
+    is the host and the game is in 'CREATED' status.
 
+    The token must contain:
+      - "sub": player ID
+      - "game_id": ID of the game to start
 
+    Raises
+    ------
+    HTTPException
+        - 401: Invalid or missing token
+        - 404: Game not found or player not part of the game
+        - 403: Player is not the host
+        - 409: Game already started
+    Returns
+    -------
+    dict
+        Message confirming the game has started
+    """
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = payload.get("sub")
+        game_id = payload.get("game_id")
 
+        service = GameService(db)
+        return service.start_game(game_id, player_id)
 
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+      
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# from fastapi import Depends, APIRouter, HTTPException, status
-# from sqlalchemy.orm import Session
-# from app.game.schemas import CreateGameRequest, GameCreatedResponse
-# from app.game.services import GameService
-# from app.models.db import get_db
-
-# router = APIRouter()
-
-# @router.post(
-#     "/partida",
-#     status_code=status.HTTP_201_CREATED,
-#     response_model=GameCreatedResponse,
-# )
-# def create_game_endpoint(
-#     request: CreateGameRequest, 
-#     db: Session = Depends(get_db)
-# ):
-#     try:
-#         service = GameService(db)
-#         game_id = service.create_game(
-#             name=request.name, 
-#             max_players=request.max_players
-#         )
-#         return {
-#             "game_id": game_id,
-#             "name": request.name,
-#             "max_players": request.max_players
-#         }
-#     except Exception as e:
-#         raise HTTPException(
-#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-#             detail="Could not create game due to a server error."
-#         ) from e
