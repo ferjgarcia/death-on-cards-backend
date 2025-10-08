@@ -25,6 +25,7 @@ class Game(Base):
     is_public: Mapped[bool] = mapped_column(Boolean, default= True)
     status: Mapped[str] = mapped_column(String)
     max_players: Mapped[int] = mapped_column(Integer)
+    current_turn: Mapped[int] = mapped_column(Integer, nullable=True)
 
     __table_args__ = (
         CheckConstraint("max_players >= 2 AND max_players <= 6", name="max_players_range"),
