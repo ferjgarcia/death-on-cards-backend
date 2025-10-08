@@ -7,15 +7,18 @@ from typing import List
 from app.game.dtos import ListGameDTO
 from sqlalchemy import func
 from fastapi import HTTPException
+from datetime import date
+import calendar
+from app.game.constants import AGATHA_BIRTHDAY
 
 class GameService:
     """Handles business logic related to Game entities."""
     def __init__(self, db):
-        self._db = db
+        self.db = db
     
     def get_games_with_host(self, min_players: int) -> List[ListGameDTO]:
         query = (
-            self._db.query(
+            self.db.query(
                 Game,
                 func.count(Player.id).label("num_players") 
             )
@@ -51,19 +54,19 @@ class GameService:
         )
         
         # Add to session and commit to get the ID
-        self._db.add(game)
-        self._db.commit()
-        self._db.refresh(game)
+        self.db.add(game)
+        self.db.commit()
+        self.db.refresh(game)
         
         # Return the ID of the newly created game
         return game.id
         
     def start_game(self, game_id: int, player_id: int):
-        game = self._db.query(Game).filter(Game.id == game_id).first()
+        game = self.db.query(Game).filter(Game.id == game_id).first()
         if not game:
             raise HTTPException(status_code=404, detail="Game not found")
 
-        player = self._db.query(Player).filter(Player.id == player_id, Player.game_id == game_id).first()
+        player = self.db.query(Player).filter(Player.id == player_id, Player.game_id == game_id).first()
         if not player:
             raise HTTPException(status_code=404, detail="Player not found in this game")
 
@@ -74,8 +77,72 @@ class GameService:
             raise HTTPException(status_code=409, detail="Game already started or finished")
 
         game.status = "IN_PROGRESS"
-        self._db.commit()
-        self._db.refresh(game) 
+        self.db.commit()
+        self.db.refresh(game) 
 
-        return game  
+        return game
+    
+    def get_info_game(self, game_id: int) -> Game:
+        """
+        Retrieve game information along with its players.
+        """
+        game = self.db.query(Game).filter(Game.id == game_id).first()
+        
+        return game
+        
+    
+    def create_response_game_state(self, game: Game, player_token: str) -> dict:
+        """
+        Create a response dictionary containing the game state and player token.
+        """
+        return {
+            "id": game.id,
+            "name": game.name,
+            "status": game.status,
+            "player": game.player,
+            "token": player_token               
+        }
+    
+    def create_response_game_current_state(self, game: Game) -> dict:
+        """
+        Create a response dictionary containing the current game state without player token.
+        """
+        return {
+            "num_players": len(game.player),
+            "players": game.player,
+            "current_turn": game.current_turn          
+        }
 
+    def create_first_turn(self, game: Game) -> Game:
+        """
+        Randomly select the first player to take a turn in the game.
+        """
+
+        best_player = None
+        
+        target_date = AGATHA_BIRTHDAY.timetuple().tm_yday
+        min_difference = float('inf')
+        
+        for player in game.player:
+            if player.birthday:
+                player_day_of_year = player.birthday.timetuple().tm_yday
+                
+                # Calculate the days in the year of the player's birthday
+                # This makes the calculation always accurate
+                days_in_year = 366 if calendar.isleap(player.birthday.year) else 365
+                
+                # Calculate the direct difference
+                direct_difference = abs(player_day_of_year - target_date)
+                
+                # The actual difference is the shorter: the direct difference or the one that goes around the year
+                difference = min(direct_difference, days_in_year - direct_difference)
+                
+                if difference < min_difference:
+                    min_difference = difference
+                    best_player = player
+        
+        game.current_turn = best_player.id
+        self.db.commit()
+        self.db.refresh(game)
+        
+        return game
