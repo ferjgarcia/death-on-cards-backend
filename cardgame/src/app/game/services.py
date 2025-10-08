@@ -2,11 +2,13 @@
 
 """Game Services."""
 
-from app.game.models import Game, Player
 from typing import List
 from app.game.dtos import ListGameDTO
 from sqlalchemy import func
 from fastapi import HTTPException
+from app.game.models import Game 
+from app.player.models import Player 
+
 
 class GameService:
     """Handles business logic related to Game entities."""
