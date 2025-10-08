@@ -5,8 +5,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from app.models.db import Base, get_db
-from main import app
-from datetime import date
 
 # --- TEST DATABASE CONFIGURATION (unchanged) ---
 SQLALCHEMY_DATABASE_URL = "sqlite:///./test.db"
@@ -82,54 +80,38 @@ def game_in_db(db_session):
     return new_game
 
 @pytest.fixture
-def full_game_in_db(db_session): 
+def full_game_in_db(db_session):
     """
-    PREPARA el estado para los tests.
-    Crea una partida directamente en la BD de prueba.
+    Crea una partida con 3 jugadores asociada a la misma sesión de prueba.
     """
     from app.game.models import Game
     from app.player.models import Player
     from datetime import date
-    
-    db = TestingSessionLocal()
 
     new_game = Game(
-        name=f"Partida Test",
+        name="Partida Test",
         is_public=True,
         status="CREATED",
         max_players=3
     )
-    
-    player1 = Player(
-        name="John Doe",
-        avatar_id=1,
-        birthday=date.today(),
-        rol="DETECTIVE",
-        is_host=True,
-    )
 
-    player2 = Player(
-        name="John Doe",
-        avatar_id=1,
-        birthday=date.today(),
-        rol="MURDERER",
-        is_host=False,
-    )
-    
-    player3 = Player(
-        name="John Doe",
-        avatar_id=1,
-        birthday=date.today(),
-        rol="DETECTIVE",
-        is_host=False,
-    )
-    new_game.player = [player1, player2, player3]
-    db.add(new_game)
-    db.commit()
-    db.refresh(new_game)
-    
-    db.close()
-    
+    players = [
+        Player(
+            name=f"Jugador {i+1}",
+            avatar_id=1,
+            birthday=date.today(),
+            rol="DETECTIVE" if i != 1 else "MURDERER",
+            is_host=(i == 0),
+            game=new_game,
+        )
+        for i in range(3)
+    ]
+
+    db_session.add(new_game)
+    db_session.add_all(players)
+    db_session.commit()
+    db_session.refresh(new_game)
+
     return new_game
 
 @pytest.fixture
