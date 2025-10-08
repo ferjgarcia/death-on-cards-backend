@@ -124,7 +124,7 @@ class TestStartGame:
             response = client.post(GAME_START_URL, headers={"Authorization": f"Bearer {bob_token}"})
 
             # 5. ASSERTIONS
-            assert response.status_code == 500
+            assert response.status_code == 403
             assert "Only the host can start the game" in response.json()["detail"] 
 
             # Verificar que el estado de la partida NO cambió
@@ -160,7 +160,7 @@ class TestStartGame:
             response = client.post(GAME_START_URL, headers={"Authorization": f"Bearer {host_token}"})
 
             # ASSERTIONS
-            assert response.status_code == 500
+            assert response.status_code == 409
             assert "already" in response.json()["detail"] or "progress" in response.json()["detail"]
             
             # Verificar que el estado en la DB sigue siendo IN_PROGRESS (no hay cambios)
@@ -186,7 +186,7 @@ class TestStartGame:
             response = client.post(GAME_START_URL, headers={"Authorization": f"Bearer {fake_token}"})
 
             # Assertions
-            assert response.status_code == 500
+            assert response.status_code == 404
             assert "Game not found" in response.json()["detail"]
             
     def test_player_not_in_game(self, client: TestClient, db_session: Session, game_in_db: Game):
@@ -208,5 +208,6 @@ class TestStartGame:
             response = client.post(GAME_START_URL, headers={"Authorization": f"Bearer {fake_token}"})
 
             # Assertions
-            assert response.status_code == 500
+            assert response.status_code == 404
             assert "Player not found in this game" in response.json()["detail"]
+            

@@ -2,7 +2,7 @@ import pytest
 from jose import jwt
 from fastapi.testclient import TestClient
 from settings import SECRET_KEY, ALGORITHM
-from conftest import db_session, full_game_in_db
+from conftest import db_session, full_game_in_db, client
 from unittest.mock import patch
 
 
@@ -17,7 +17,7 @@ def create_token(player_id: int, game_id: int):
 # ------------------------------------------
 # Success - player draws valid card
 # ------------------------------------------
-def test_add_card_draw_from_deck_success(client: TestClient, full_game_in_db, db_session):
+def test_add_card_draw_from_deck_success(client, full_game_in_db, db_session):
     """
     Verifies that the player can successfully draw a card from the deck (flow successful).
     This test covers the final lines of CardService.add_card().
@@ -60,7 +60,7 @@ def test_add_card_draw_from_deck_success(client: TestClient, full_game_in_db, db
 # ------------------------------------------
 # Invalid token (JWT failure)
 # ------------------------------------------
-def test_add_card_invalid_token(client: TestClient):
+def test_add_card_invalid_token(client):
     response = client.post(
         "/card/add",
         headers={"Authorization": "Bearer invalid.token"},
@@ -73,7 +73,7 @@ def test_add_card_invalid_token(client: TestClient):
 # ------------------------------------------
 # Game does not exist
 # ------------------------------------------
-def test_add_card_game_not_found(client: TestClient, full_game_in_db):
+def test_add_card_game_not_found(client, full_game_in_db):
     player = full_game_in_db.player[0]
     fake_game_id = 9999
     token = create_token(player.id, fake_game_id)
@@ -90,7 +90,7 @@ def test_add_card_game_not_found(client: TestClient, full_game_in_db):
 # ------------------------------------------
 # Player does not belong to the game
 # ------------------------------------------
-def test_add_card_player_not_in_game(client: TestClient, full_game_in_db, db_session):
+def test_add_card_player_not_in_game(client, full_game_in_db, db_session):
     from app.player.models import Player
     from datetime import date
 
@@ -120,7 +120,7 @@ def test_add_card_player_not_in_game(client: TestClient, full_game_in_db, db_ses
 # ------------------------------------------
 # Invalid quantity (you already have 6 cards)
 # ------------------------------------------
-def test_add_card_invalid_quantity(client: TestClient, full_game_in_db, db_session):
+def test_add_card_invalid_quantity(client, full_game_in_db, db_session):
     from app.card.services import CardService
     from app.card.models import Card
 
@@ -166,7 +166,7 @@ def test_add_card_internal_server_error(mock_jwt_decode, mock_card_service, clie
     assert response.status_code == 500
     assert "Internal error: simulated failure" in response.json()["detail"]
 
-def test_add_card_not_enough_deck(client: TestClient, full_game_in_db, db_session):
+def test_add_card_not_enough_deck(client, full_game_in_db, db_session):
     """
     Covers the branch in CardService where there are not enough cards in the deck -> 409.
     """

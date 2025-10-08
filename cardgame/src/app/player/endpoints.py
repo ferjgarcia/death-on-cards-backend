@@ -6,20 +6,25 @@ from app.models.db import get_db
 from app.player.schemas import PlayerIn, GameStateResponse
 from app.player.services import PlayerService
 from app.websocket.manager import websocket_manager
+from app.game.services import GameService
 
 player_router = APIRouter(prefix="/player", tags=["player"])
 
 def get_player_service(db: Session = Depends(get_db)) -> PlayerService:
     return PlayerService(db)
 
+def get_game_service(db: Session = Depends(get_db)) -> GameService:
+    return GameService(db)
+
 @player_router.post("/", response_model=GameStateResponse, status_code=status.HTTP_201_CREATED)
 async def create_player(
     player_in: PlayerIn,
     game_id: int,
-    player_service: PlayerService = Depends(get_player_service)
+    player_service: PlayerService = Depends(get_player_service),
+    game_service: GameService = Depends(get_game_service),
 ):
     # After creating, use your new method to get the updated game state
-    game_state = player_service.get_info_game(game_id=game_id)
+    game_state = game_service.get_info_game(game_id=game_id)
     
     if not game_state:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Game not found after player creation")
@@ -35,7 +40,7 @@ async def create_player(
     # The service now handles player creation
     new_player, player_token = player_service.create_player(player_dto=player_in, game_id=game_id)
     
-    response_data = player_service.create_response_game_state(game=game_state, player_token=player_token)
+    response_data = game_service.create_response_game_state(game=game_state, player_token=player_token)
 
     # Notify all connected clients about the new player joining
     try:
@@ -55,7 +60,8 @@ async def create_player(
                 } for player in game_state.player
             ],
             "max_players": getattr(game_state, 'max_players', 0),
-            "current_players": len(game_state.player)
+            "current_players": len(game_state.player),
+            "current_turn": game_state.current_turn
         }
         
         # Get the new player data

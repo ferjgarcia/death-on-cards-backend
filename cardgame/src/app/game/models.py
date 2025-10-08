@@ -25,6 +25,7 @@ class Game(Base):
     is_public: Mapped[bool] = mapped_column(Boolean, default= True)
     status: Mapped[str] = mapped_column(String)
     max_players: Mapped[int] = mapped_column(Integer)
+    current_turn: Mapped[int] = mapped_column(Integer, nullable=True)
 
     # RELACIÓN 1-A-MUCHOS con Player
     player: Mapped[List["Player"]] = relationship("Player", back_populates="game", cascade="all, delete-orphan") 
