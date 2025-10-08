@@ -44,29 +44,17 @@ class PlayerService:
         encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
         
         return new_player, encoded_jwt
+    
+    def get_info_player(self, player_id: int) -> Player:
+        """
+        Retrieve player information by player ID.
+        """
+        player = self.db.query(Player).filter(Player.id == player_id).first()
+
+        return player
 
     def count_players_in_game(self, game_id: int) -> int:
         """
         Count the number of players in a specific game.
         """
         return self.db.query(Player).filter(Player.game_id == game_id).count()
-    
-    def get_info_game(self, game_id: int) -> Game:
-        """
-        Retrieve game information along with its players.
-        """
-        game = self.db.query(Game).filter(Game.id == game_id).first()
-        
-        return game
-    
-    def create_response_game_state(self, game: Game, player_token: str) -> dict:
-        """
-        Create a response dictionary containing the game state and player token.
-        """
-        return {
-            "id": game.id,
-            "name": game.name,
-            "status": game.status,
-            "player": game.player,
-            "token": player_token               
-        }
