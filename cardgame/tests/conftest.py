@@ -148,7 +148,8 @@ def in_progress_game_in_db(db_session):
         name=f"Partida Test",
         is_public=True,
         status="IN_PROGRESS",
-        max_players=4
+        max_players=4,
+        current_turn=1
     )
     
     player1 = Player(
@@ -171,5 +172,30 @@ def in_progress_game_in_db(db_session):
     db.add(new_game)
     db.commit()
     db.refresh(new_game)
+    
+    return new_game
+
+@pytest.fixture
+def incomplete_game_in_db(db_session): 
+    """
+    prepares the state for the tests.
+    Creates a game directly in the test DB.
+    """
+    from app.game.models import Game
+
+    db = TestingSessionLocal()
+
+    new_game = Game(
+        name=f"Partida Test",
+        is_public=True,
+        status="CREATED",
+        max_players=2
+    )
+    
+    db.add(new_game)
+    db.commit()
+    db.refresh(new_game)
+    
+    db.close()
     
     return new_game
