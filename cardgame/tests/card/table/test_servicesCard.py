@@ -6,6 +6,7 @@ from app.card.services import CardService
 from app.game.models import Game
 from app.player.models import Player
 from conftest import db_session, full_game_in_db
+from unittest.mock import patch
 
 def test_create_deck_creates_cards_and_assigns_to_players(db_session, full_game_in_db):
     """Verifica que se crean cartas, se asignan correctamente y pertenecen a la partida."""
@@ -60,3 +61,20 @@ def test_decks_are_independent_between_games(db_session):
     # --- Todas las cartas pertenecen a su partida ---
     assert all(c.game_id == game1.id for c in cards_game1)
     assert all(c.game_id == game2.id for c in cards_game2)
+
+
+def test_create_deck_break_line(db_session, full_game_in_db):
+    game = full_game_in_db
+    service = CardService(db_session)
+
+    # Mockeamos MASTER_CARD_SPECS para generar pocas cartas DECK
+    fake_specs = [
+        ({"name": "Fake Card", "type": "EVENT", "ubication": "DECK"}, 2)  # < 5 * num_players
+    ]
+
+    with patch("app.card.services.MASTER_CARD_SPECS", fake_specs):
+        new_cards = service.create_deck(game)
+
+    # Verificamos que el método se ejecutó y se devolvieron cartas
+    assert new_cards
+

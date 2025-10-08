@@ -145,6 +145,9 @@ from app.card.models import Card
 from app.card.dtos import CardType
 from sqlalchemy.orm import Session
 import random
+from fastapi import HTTPException
+from app.game.models import Game
+from app.player.models import Player
 
 
 MASTER_CARD_SPECS = [
@@ -212,7 +215,7 @@ class CardService:
                     name="Not so fast...",
                     type="INSTANT",
                     ubication="HAND",
-                    is_visible=True,
+                    is_visible=True, #PARA MI (TOMI) ESTO DEBE IR EN FALSE 
                     player=player,
                     game=game
                 )
@@ -241,3 +244,60 @@ class CardService:
         self._db.commit()
 
         return new_cards
+
+    def add_card(self, game_id: int, player_id: int, count: int):
+        """
+        Allows a player to draw 'count' cards from the regular deck.
+        """
+
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(status_code=403, detail="Player not in this game")
+
+        #Esto por el momento lo dejo asi hasta que tenga bien lo de los turnos
+        #if getattr(game, "turn_player_id", None) not in (None, player_id):
+        #    raise HTTPException(status_code=403, detail="Not your turn") 
+        
+        cards_in_hand = (
+            self._db.query(Card)
+            .filter(Card.player_id == player_id, Card.ubication == "HAND")
+            .count()
+        )
+        if count < 1 or count > (6 - cards_in_hand):
+            raise HTTPException(status_code=400, detail="Invalid card quantity")
+
+        deck_cards = (
+            self._db.query(Card)
+            .filter(Card.ubication == "DECK", Card.game_id == game_id)
+            .limit(count)
+            .all()
+        )
+
+        if len(deck_cards) < count:
+            raise HTTPException(status_code=409, detail="Not enough cards in deck")
+
+        for card in deck_cards:
+            card.ubication = "HAND"
+            card.player_id = player_id
+            card.is_visible = False 
+
+        self._db.commit()
+
+        return [
+            {
+                "id": c.id,
+                "name": c.name,
+                "type": c.type,
+                "ubication": c.ubication,
+                "is_visible": c.is_visible, #para mi esto no vale la pena pornerlo pero bueno, aun no se que quiere el front
+            }
+            for c in deck_cards
+        ]

@@ -33,8 +33,8 @@ class Card(Base):
     player_id: Mapped[int | None] = mapped_column(ForeignKey("player.id"), nullable=True)
     player: Mapped["Player"] = relationship(back_populates="cards") # 'cards' es la colección en Player
     
-    def __repr__(self) -> str:
-        return f"Card(id={self.id}, name='{self.name}', game_id={self.game_id}, ubication='{self.ubication}')"
+    #def __repr__(self) -> str:
+    #    return f"Card(id={self.id}, name='{self.name}', game_id={self.game_id}, ubication='{self.ubication}')"
 
 
 
