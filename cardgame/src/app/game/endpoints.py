@@ -4,16 +4,13 @@
 
 from fastapi import Depends, APIRouter, HTTPException, status
 from sqlalchemy.orm import Session
-from app.game.schemas import CreateGameRequest, GameCreatedResponse
+from app.game.schemas import CreateGameRequest, GameCreatedResponse, ListGameOut
 from app.game.services import GameService
 from app.models.db import get_db
-from typing import List, Optional
-from app.game.models import Game
-from app.game.schemas import ListGameOut
+from typing import List
 from app.game.utils import db_game_2_game_out
-from jose import jwt
+from jose import jwt, JWTError
 from settings import SECRET_KEY, ALGORITHM
-from jose import JWTError
 from app.player.services import PlayerService
 from fastapi.security import OAuth2PasswordBearer
 
@@ -93,9 +90,11 @@ async def start_game(
         game_id = payload.get("game_id")
 
         service = GameService(db)
-        game = service.start_game(game_id, player_id)  # cambia estado en DB a IN_PROGRESS
+        game = service.start_game(game_id, player_id)  # start the game
+        
+        game = service.create_first_turn(game) # assign first turn and roles
 
-        # Construir el nuevo estado del juego
+        # Notify all players via WebSocket about the game start
         game_state_dict = {
             "id": game.id,
             "name": game.name,
@@ -111,7 +110,8 @@ async def start_game(
                 } for player in game.player
             ],
             "max_players": getattr(game, 'max_players', 0),
-            "current_players": len(game.player)
+            "current_players": len(game.player),
+            "current_turn": game.current_turn
         }
 
         from app.websocket.manager import websocket_manager
@@ -125,5 +125,59 @@ async def start_game(
 
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+    # except Exception as e:
+    #     raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}") 
+    
+
+    
+@games_router.get("/{game_id}/status")
+async def get_current_status(
+    game_id: int,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme)
+):
+    """
+    Get the current status of a specific game.
+
+    The player identified by the token must be part of the requested game.
+
+    Args
+    ----
+    game_id : int
+        The ID of the game to get the status from.
+
+    Raises
+    ------
+    HTTPException
+        - 401: Invalid or missing token
+        - 404: Game not found or player not part of the requested game
+    Returns
+    -------
+    dict
+        Current game status information
+    """
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = payload.get("sub")
+
+        if player_id is None:
+            raise HTTPException(status_code=401, detail="Invalid token: no player ID")
+
+        game_service = GameService(db)
+        game = game_service.get_info_game(game_id)
+
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+
+        player_service = PlayerService(db)
+        player = player_service.get_info_player(player_id)
+
+        if not player or player.game_id != game_id:
+            raise HTTPException(status_code=404, detail="Player not found in this game")
+        
+        current_turn_response = game_service.create_response_game_current_state(game)
+
+        return current_turn_response
+
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
