@@ -130,9 +130,9 @@ async def start_game(
     
 
     
-@games_router.get("/{game_id}/status")
+@games_router.get("/status")
 async def get_current_status(
-    game_id: int,
+    # game_id: int,
     db: Session = Depends(get_db),
     token: str = Depends(oauth2_scheme)
 ):
@@ -159,9 +159,10 @@ async def get_current_status(
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         player_id = payload.get("sub")
+        game_id = payload.get("game_id")
 
-        if player_id is None:
-            raise HTTPException(status_code=401, detail="Invalid token: no player ID")
+        if player_id is None or game_id is None:
+            raise HTTPException(status_code=401, detail="Invalid token: no player ID or game ID")
 
         game_service = GameService(db)
         game = game_service.get_info_game(game_id)
