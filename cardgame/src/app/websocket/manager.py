@@ -1,6 +1,7 @@
 from typing import Dict, List, Any
 from fastapi import WebSocket
 import logging
+from app.game.models import Game
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,18 @@ class GameWebSocketManager:
             "type": "player_joined",
             "game_id": game_id,
             "player": player_data,
+            "game_state": game_state,
+            "timestamp": None  # You can add timestamp if needed
+        }
+        await self.broadcast_to_game(message, game_id)
+
+    async def notify_game_start(self, game_id: int, game_state: dict):
+        """
+        Notify all clients in a game room that the game start.
+        """
+        message = {
+            "type": "game_start",
+            "game_id": game_id,
             "game_state": game_state,
             "timestamp": None  # You can add timestamp if needed
         }

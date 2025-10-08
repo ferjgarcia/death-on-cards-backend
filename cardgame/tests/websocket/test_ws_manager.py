@@ -63,3 +63,25 @@ async def test_broadcast_to_game_error():
 
     manager.active_connections = {1: {"player1": BadWebSocket()}}
     await manager.broadcast_to_game({"msg": "hi"}, game_id=1)
+    
+@pytest.mark.asyncio
+async def test_notify_game_start_calls_broadcast(monkeypatch):
+
+    manager = GameWebSocketManager()
+
+    # Mockeamos broadcast_to_game para que podamos verificar que se llama
+    fake_broadcast = AsyncMock()
+    monkeypatch.setattr(manager, "broadcast_to_game", fake_broadcast)
+
+    # Llamamos a notify_game_start
+    game_state = {"players": ["p1", "p2"]}
+    await manager.notify_game_start(game_id=1, game_state=game_state)
+
+    # Verificamos que broadcast_to_game fue llamado con el mensaje correcto
+    expected_message = {
+        "type": "game_start",
+        "game_id": 1,
+        "game_state": game_state,
+        "timestamp": None
+    }
+    fake_broadcast.assert_awaited_once_with(expected_message, 1)
