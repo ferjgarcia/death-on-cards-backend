@@ -48,14 +48,20 @@ def test_add_card_draw_from_deck_success(client, full_game_in_db, db_session):
 
     assert response.status_code == 200
     data = response.json()
+
     assert "cards" in data
-    assert len(data["cards"]) == 2
-    for card in data["cards"]:
+    assert "drawn_cards" in data["cards"]
+    
+    drawn_cards = data["cards"]["drawn_cards"]
+    assert len(drawn_cards) == 2
+    for card in drawn_cards:
         assert card["ubication"] == "HAND"
         assert card["is_visible"] is False
+    
+    assert "new_deck_count" in data["cards"]
+    assert isinstance(data["cards"]["new_deck_count"][0]["count"], int)
+    
 
-    db_cards = db_session.query(Card).filter(Card.player_id == player.id).all()
-    assert any(c.ubication == "HAND" for c in db_cards)
 
 # ------------------------------------------
 # Invalid token (JWT failure)

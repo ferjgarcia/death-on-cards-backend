@@ -291,13 +291,24 @@ class CardService:
 
         self._db.commit()
 
-        return [
+        drawn_cards = [
             {
                 "id": c.id,
                 "name": c.name,
                 "type": c.type,
                 "ubication": c.ubication,
-                "is_visible": c.is_visible, #para mi esto no vale la pena pornerlo pero bueno, aun no se que quiere el front
+                "is_visible": c.is_visible,
             }
             for c in deck_cards
         ]
+        
+        new_deck_count = (
+            self._db.query(Card)
+            .filter(Card.ubication == "DECK", Card.game_id == game_id)
+            .count()
+        )
+
+        return {
+            "drawn_cards": drawn_cards,
+            "new_deck_count": [{"count": new_deck_count}]
+        }
