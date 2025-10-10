@@ -3,7 +3,6 @@
 from app.player.dtos import Rol
 from app.player.schemas import PlayerIn
 from app.player.models import Player
-from app.game.models import Game
 from jose import jwt
 from settings import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
 from datetime import datetime, timedelta, timezone

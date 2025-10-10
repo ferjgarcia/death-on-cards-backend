@@ -1,8 +1,8 @@
 #backend/cardgame/src/app/game
 
 """Game Services."""
-
-from app.game.models import Game, Player
+from app.game.models import Game
+from app.player.models import Player
 from typing import List
 from app.game.dtos import ListGameDTO
 from sqlalchemy import func
@@ -145,7 +145,7 @@ class GameService:
         game.current_turn = best_player.id
         self.db.commit()
         self.db.refresh(game)
-        
+
         return game
 
     def end_turn(self, game_id: int, player_id: int):

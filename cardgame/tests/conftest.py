@@ -91,7 +91,7 @@ def full_game_in_db(db_session):
     from app.player.models import Player
     from datetime import date
     
-    db = TestingSessionLocal()
+    # db = TestingSessionLocal()
 
     new_game = Game(
         name=f"Partida Test",
@@ -124,11 +124,14 @@ def full_game_in_db(db_session):
         is_host=False,
     )
     new_game.player = [player1, player2, player3]
-    db.add(new_game)
-    db.commit()
-    db.refresh(new_game)
+    # db.add(new_game)
+    # db.commit()
+    # db.refresh(new_game)
+    db_session.add(new_game)
+    db_session.commit()
+    db_session.refresh(new_game)
     
-    db.close()
+    # db.close()
     
     return new_game
 

@@ -127,12 +127,9 @@ async def start_game(
         raise HTTPException(status_code=401, detail="Invalid token")
     # except Exception as e:
     #     raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}") 
-    
 
-    
 @games_router.get("/status")
 async def get_current_status(
-    # game_id: int,
     db: Session = Depends(get_db),
     token: str = Depends(oauth2_scheme)
 ):

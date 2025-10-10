@@ -1,5 +1,14 @@
-# app/models/__init__.py
-from app.models.db import Base
-from sqlalchemy import Table, Column, ForeignKey, Integer
+# backend/app/models/
 
-__all__ = ["Base", "Player", "Card", "Game"]
+from .db import Base
+
+from app.game.models import Game
+from app.player.models import Player
+from app.card.models import Card
+
+__all__ = [
+    "Base",
+    "Game",
+    "Player",
+    "Card",
+]
