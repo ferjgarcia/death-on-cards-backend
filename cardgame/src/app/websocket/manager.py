@@ -1,7 +1,7 @@
 from typing import Dict, List, Any
 from fastapi import WebSocket
 import logging
-from app.game.models import Game
+from app.card.models import Card
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +84,19 @@ class GameWebSocketManager:
             "game_state": game_state,
             "timestamp": None  # You can add timestamp if needed
         }
+        await self.broadcast_to_game(message, game_id)
+        
+    async def notify_cards_dealt(self, game_id: int):
+        """
+        Notifica a todos los jugadores que el reparto inicial de cartas ha finalizado.
+        Esto desencadena la solicitud de cartas personales por parte del frontend.
+        """
+        message = {
+            "event": "cards_dealt",
+            "game_id": game_id,
+            "message": "The initial card distribution is complete."
+        }
+        logger.info(f"Broadcasting 'cards_dealt' event for game {game_id}.")
         await self.broadcast_to_game(message, game_id)
 
     async def broadcast_to_game(self, message: Any, game_id: int):

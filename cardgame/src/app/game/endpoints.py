@@ -16,6 +16,7 @@ from settings import SECRET_KEY, ALGORITHM
 from jose import JWTError
 from app.player.services import PlayerService
 from fastapi.security import OAuth2PasswordBearer
+from app.card.endpoints import deal_cards
 
 games_router = APIRouter(prefix="/games", tags=["games"])
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")  
@@ -93,6 +94,11 @@ async def start_game(
         game_id = payload.get("game_id")
 
         service = GameService(db)
+        
+        # deal_cards se encargará de crear las cartas, guardarlas en DB y llamar a 
+        # websocket_manager.notify_cards_dealt()
+        await deal_cards(game_id=game_id, db=db)
+        
         game = service.start_game(game_id, player_id)  # cambia estado en DB a IN_PROGRESS
 
         # Construir el nuevo estado del juego
