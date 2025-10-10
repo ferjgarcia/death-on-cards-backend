@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from datetime import date
 import calendar
 from app.game.constants import AGATHA_BIRTHDAY
+from app.websocket.manager import websocket_manager  
 
 class GameService:
     """Handles business logic related to Game entities."""
@@ -146,3 +147,31 @@ class GameService:
         self.db.refresh(game)
         
         return game
+
+    def end_turn(self, game_id: int, player_id: int):
+        
+        game = self.db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+
+        if game.status != "IN_PROGRESS":
+            raise HTTPException(status_code=409, detail="Game not active")
+
+        player_ids = [p.id for p in game.player]
+        if player_id not in player_ids:
+            raise HTTPException(status_code=403, detail="Player not in this game")
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        ordered_players = sorted(game.player, key=lambda p: p.id)
+        current_index = next(i for i, p in enumerate(ordered_players) if p.id == player_id)
+
+        next_index = (current_index + 1) % len(ordered_players)
+        next_player = ordered_players[next_index]
+
+        game.current_turn = next_player.id
+        self.db.commit()
+        self.db.refresh(game)
+
+        return next_player

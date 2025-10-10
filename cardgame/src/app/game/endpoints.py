@@ -86,8 +86,8 @@ async def start_game(
     """
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        player_id = payload.get("sub")
-        game_id = payload.get("game_id")
+        player_id = int(payload.get("sub"))
+        game_id = int(payload.get("game_id"))
 
         service = GameService(db)
         game = service.start_game(game_id, player_id)  # start the game
@@ -182,3 +182,42 @@ async def get_current_status(
 
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token")
+
+@games_router.post("/EndTurn")
+async def end_turn(
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme)
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = int(payload.get("game_id"))
+
+        service = GameService(db)
+        next_player = service.end_turn(game_id, player_id)
+
+        from app.websocket.manager import websocket_manager
+        await websocket_manager.broadcast_to_game(
+                {
+                    "event": "turn_changed",
+                    "game_id": game_id,
+                    "next_player_id": next_player.id
+                },
+                game_id
+        )
+
+        return {
+            "message": "Turn ended successfully",
+            "next_player_id": next_player.id,
+            "game_id": game_id
+        }
+
+    except HTTPException as e:
+        raise e
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token has expired")
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        print(e)
+        raise HTTPException(status_code=500, detail="Internal server error")
