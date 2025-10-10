@@ -1,151 +1,104 @@
 # tests/test_End_Turn.py
 import pytest
-from fastapi.testclient import TestClient
-from main import app
-from app.models.db import get_db
-from sqlalchemy.orm import Session
-from app.game.models import Game
-from app.player.models import Player
-from app.game.services import GameService
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from jose import jwt
-from settings import SECRET_KEY, ALGORITHM
 from unittest.mock import patch
+from settings import SECRET_KEY, ALGORITHM
+
+def create_token(player_id, game_id, exp=None):
+    payload = {"sub": str(player_id), "game_id": str(game_id)}
+    if exp:
+        payload["exp"] = exp
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+def post_end_turn(client, token):
+    return client.post("/games/EndTurn", headers={"Authorization": f"Bearer {token}"})
 
 
-@pytest.fixture
-def db_session():
-    db: Session = next(get_db())
-    yield db
-
-@pytest.fixture
-def setup_game(db_session):
-    service = GameService(db_session)
-    game_id = service.create_game("Test Game", max_players=2)
+def test_end_turn_success(client, in_progress_game_in_db):
+    game = in_progress_game_in_db
+    player1 = game.player[0]
+    player2 = game.player[1]
     
-    player1 = Player(name="Host", avatar_id=1, is_host=True, birthday=date(2000, 1, 1), game_id=game_id)
-    player2 = Player(name="Player2", avatar_id=1, is_host=False, birthday=date(2000, 12, 31), game_id=game_id)
-    db_session.add_all([player1, player2])
-    db_session.commit()
-    
-    db_session.refresh(player1)
-    db_session.refresh(player2)
-
-    return {
-        "game_id": game_id,
-        "player1_id": player1.id,
-        "player2_id": player2.id
-    }
-
-def create_token(player_id, game_id):
-    return jwt.encode({"sub": str(player_id), "game_id": str(game_id)}, SECRET_KEY, algorithm=ALGORITHM)
-
-client = TestClient(app)
-
-def test_end_turn_success(setup_game):
-    game_id = setup_game["game_id"]
-    player1_id = setup_game["player1_id"]
-    player2_id = setup_game["player2_id"]
-
-    service = GameService(next(get_db()))
-    game = service.get_info_game(game_id)
-    game.current_turn = player1_id
+    game.current_turn = player1.id
     game.status = "IN_PROGRESS"
-    service.db.commit()
+    game.db.commit() if hasattr(game, "db") else None
 
-    token = create_token(player1_id, game_id)
+    token = create_token(player1.id, game.id)
+    response = post_end_turn(client, token)
 
-    response = client.post("/games/EndTurn", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     data = response.json()
-    assert data["next_player_id"] == player2_id
-    assert data["game_id"] == game_id
+    assert data["next_player_id"] == player2.id
+    assert data["game_id"] == game.id
 
-def test_end_turn_wrong_turn(setup_game):
-    game_id = setup_game["game_id"]
-    player1_id = setup_game["player1_id"]
-    player2_id = setup_game["player2_id"]
+def test_end_turn_wrong_turn(client, in_progress_game_in_db):
+    game = in_progress_game_in_db
+    player1 = game.player[0]
+    player2 = game.player[1]
 
-    service = GameService(next(get_db()))
-    game = service.get_info_game(game_id)
-    game.current_turn = player1_id
+    game.current_turn = player1.id
     game.status = "IN_PROGRESS"
-    service.db.commit()
+    game.db.commit() if hasattr(game, "db") else None
 
-    token = create_token(player2_id, game_id)
-    response = client.post("/games/EndTurn", headers={"Authorization": f"Bearer {token}"})
+    token = create_token(player2.id, game.id)
+    response = post_end_turn(client, token)
+
     assert response.status_code == 403
     assert response.json()["detail"] == "Not your turn"
 
-def test_end_turn_player_not_in_game(setup_game):
-    game_id = setup_game["game_id"]
-
-    service = GameService(next(get_db()))
-    game = service.get_info_game(game_id)
+def test_end_turn_player_not_in_game(client, in_progress_game_in_db):
+    game = in_progress_game_in_db
     game.status = "IN_PROGRESS"
-    service.db.commit()
+    game.db.commit() if hasattr(game, "db") else None
 
-    token = create_token(9999, game_id)
-    response = client.post("/games/EndTurn", headers={"Authorization": f"Bearer {token}"})
-    assert response.status_code == 403 or response.status_code == 404
+    token = create_token(9999, game.id)
+    response = post_end_turn(client, token)
 
-def test_end_turn_game_not_found():
+    assert response.status_code in [403, 404]
 
+def test_end_turn_game_not_found(client):
     token = create_token(1, 9999)
-    response = client.post("/games/EndTurn", headers={"Authorization": f"Bearer {token}"})
+    response = post_end_turn(client, token)
     assert response.status_code == 404
 
-def test_end_turn_game_not_active(setup_game):
-    game_id = setup_game["game_id"]
-    player1_id = setup_game["player1_id"]
-    token = create_token(player1_id, game_id)
+def test_end_turn_game_not_active(client, full_game_in_db):
+    game = full_game_in_db  
+    player = game.player[0]
 
-    response = client.post("/games/EndTurn", headers={"Authorization": f"Bearer {token}"})
+    token = create_token(player.id, game.id)
+    response = post_end_turn(client, token)
+
     assert response.status_code == 409
     assert response.json()["detail"] == "Game not active"
 
-def test_end_turn_invalid_token(setup_game):
-
-    response = client.post("/games/EndTurn", headers={"Authorization": "Bearer invalidtoken"})
+def test_end_turn_invalid_token_format(client):
+    response = post_end_turn(client, "invalidtoken")
     assert response.status_code == 401
 
-def test_end_turn_invalid_token(setup_game):
-    game_id = setup_game["game_id"]
-    player1_id = setup_game["player1_id"]
-    token = create_token(player1_id, game_id) + "corrupt"
+def test_end_turn_invalid_token_corrupt(client, in_progress_game_in_db):
+    game = in_progress_game_in_db
+    player = game.player[0]
 
-    response = client.post("/games/EndTurn", headers={"Authorization": f"Bearer {token}"})
+    token = create_token(player.id, game.id) + "corrupt"
+    response = post_end_turn(client, token)
+
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid token"
 
-def test_end_turn_expired_token():
+def test_end_turn_expired_token(client):
     expired_time = datetime.now(timezone.utc) - timedelta(seconds=10)
-    token = jwt.encode(
-        {"sub": "1", "game_id": "1", "exp": expired_time},
-        SECRET_KEY,
-        algorithm=ALGORITHM
-    )
+    token = create_token(1, 1, exp=expired_time)
 
-    response = client.post(
-        "/games/EndTurn",
-        headers={"Authorization": f"Bearer {token}"}
-    )
-
+    response = post_end_turn(client, token)
     assert response.status_code == 401
     assert response.json()["detail"] == "Token has expired"
 
-def test_end_turn_internal_server_error(monkeypatch):
-    valid_token = jwt.encode(
-        {"sub": "1", "game_id": "1"},
-        SECRET_KEY,
-        algorithm=ALGORITHM
-    )
+def test_end_turn_internal_server_error(client):
+    valid_token = create_token(1, 1)
 
     with patch("app.game.endpoints.GameService.end_turn", side_effect=Exception("DB crash")):
-        response = client.post(
-            "/games/EndTurn",
-            headers={"Authorization": f"Bearer {valid_token}"}
-        )
+        response = post_end_turn(client, valid_token)
 
     assert response.status_code == 500
     assert response.json()["detail"] == "Internal server error"
