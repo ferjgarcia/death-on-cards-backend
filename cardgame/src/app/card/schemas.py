@@ -8,6 +8,6 @@ from app.card.dtos import CardType, Ubication
 class CardOut(BaseModel):
     id: int
     name: str
-    type: CardType
-    ubication: Ubication
-    is_visible: bool
+    # type: CardType
+    # ubication: Ubication
+    # is_visible: bool
