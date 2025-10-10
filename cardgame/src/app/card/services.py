@@ -5,8 +5,9 @@ from app.card.dtos import CardType
 from sqlalchemy.orm import Session
 import random
 from typing import List
+from app.game.models import Game
 
-#aca hay 61 cartas en total
+#aca hay 61 cartas en total y luego se agrega 1 mas q es la del final del mazo
 MASTER_CARD_SPECS = [
     ({"name": "Not so fast...", "type": "INSTANT", "ubication": "DECK"}, 10),
     ({"name": "Harley Quin Wildcard", "type": "DETECTIVE"}, 4),
@@ -38,11 +39,13 @@ class CardService:
     def __init__(self, db: Session):
         self._db = db
 
-    def create_deck(self, game):
+    def create_deck_and_deal(self, game_id):
         """
         Crea todas las cartas para la partida, las reparte (1 NSF + 5 regulares)
         y almacena el orden del mazo.
         """
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        
         num_players = len(game.player)
 
         # Listas para almacenar y segregar las cartas
@@ -130,6 +133,14 @@ class CardService:
         # 3. Reconstruir el mazo final (Regulares restantes + NSF restantes)
         final_deck = remaining_regular_deck_cards + nsf_deck_cards
         random.shuffle(final_deck)
+        final_deck.append(
+                        Card(
+                            name="Murderer escapes!",
+                            type="EVENT",
+                            ubication="DECK",
+                            is_visible=True,
+                            game=game
+                        ))
         
         # 4. Asignar orden de mazo
         all_new_cards = hand_cards + final_deck
