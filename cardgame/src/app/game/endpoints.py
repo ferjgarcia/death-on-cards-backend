@@ -16,7 +16,7 @@ from settings import SECRET_KEY, ALGORITHM
 from jose import JWTError
 from app.player.services import PlayerService
 from fastapi.security import OAuth2PasswordBearer
-from app.card.endpoints import deal_cards
+from app.card.services import CardService
 
 games_router = APIRouter(prefix="/games", tags=["games"])
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")  
@@ -93,13 +93,17 @@ async def start_game(
         player_id = payload.get("sub")
         game_id = payload.get("game_id")
 
-        service = GameService(db)
+        game_service = GameService(db)
+        card_service = CardService(db)
         
         # deal_cards se encargará de crear las cartas, guardarlas en DB y llamar a 
         # websocket_manager.notify_cards_dealt()
-        await deal_cards(game_id=game_id, db=db)
         
-        game = service.start_game(game_id, player_id)  # cambia estado en DB a IN_PROGRESS
+        game = game_service.start_game(game_id, player_id)  # cambia estado en DB a IN_PROGRESS
+        
+        deck = card_service.create_deck_and_deal(game_id)
+        if not deck:
+            raise HTTPException(status_code=500, detail="Error creating and dealing cards")
 
         # Construir el nuevo estado del juego
         game_state_dict = {
@@ -131,5 +135,5 @@ async def start_game(
 
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+    # except Exception as e:
+    #     raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
