@@ -4,6 +4,7 @@
 
 from pydantic import BaseModel
 from app.card.dtos import CardType, Ubication
+from typing import List
 
 class CardOut(BaseModel):
     id: int
@@ -11,3 +12,6 @@ class CardOut(BaseModel):
     type: CardType
     # ubication: Ubication
     # is_visible: bool
+    
+class DiscardCardRequest(BaseModel):
+    cards_id: List[int]
