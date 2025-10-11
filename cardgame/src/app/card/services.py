@@ -4,14 +4,10 @@ from app.card.models import Card
 from app.card.dtos import CardType
 from sqlalchemy.orm import Session
 import random
-<<<<<<< HEAD
 from fastapi import HTTPException
 from app.game.models import Game
 from app.player.models import Player
-=======
 from typing import List
-from app.game.models import Game
->>>>>>> feature_SCRUM-19_dealing-cards-to-each-player-after-starting-game
 
 #aca hay 61 cartas en total y luego se agrega 1 mas q es la del final del mazo
 MASTER_CARD_SPECS = [
@@ -73,7 +69,7 @@ class CardService:
                             name="Not so fast...",
                             type="INSTANT",
                             ubication="HAND",
-                            is_visible=True,
+                            is_visible=False,
                             player=player,
                             game=game
                         )
@@ -106,20 +102,6 @@ class CardService:
                         )
                     )
 
-<<<<<<< HEAD
-        # Repartir una "Not so fast..." a cada jugador
-        for i, player in enumerate(game.player[:num_players]):
-            new_cards.append(
-                Card(
-                    name="Not so fast...",
-                    type="INSTANT",
-                    ubication="HAND",
-                    is_visible=True, #PARA MI (TOMI) ESTO DEBE IR EN FALSE 
-                    player=player,
-                    game=game
-                )
-            )
-=======
         # 2. Repartir 5 cartas REGULARES a cada jugador
         # Garantizamos que la distribución de 5 cartas NO incluye más NSF.
         random.shuffle(regular_deck_cards)
@@ -133,14 +115,13 @@ class CardService:
         # 2.2. Asignar las 5 cartas regulares a cada jugador
         player_index = 0
         cards_per_player_counter = 0
->>>>>>> feature_SCRUM-19_dealing-cards-to-each-player-after-starting-game
 
         for card in cards_for_hand_update:
             # Seleccionar jugador cíclicamente (0, 1, 2, 0, 1, 2, ...)
             player = game.player[player_index % num_players]
             
             card.ubication = "HAND"
-            card.is_visible = True
+            card.is_visible = False
             card.player = player
             
             # Las cartas ya están en la lista original 'regular_deck_cards',
@@ -174,9 +155,8 @@ class CardService:
         # 5. Guardar en la base de datos (todas las cartas creadas o modificadas)
         self._db.add_all(all_new_cards)
         self._db.commit()
-<<<<<<< HEAD
 
-        return new_cards
+        # return all_new_cards
 
     def add_card(self, game_id: int, player_id: int, count: int):
         """
@@ -245,7 +225,3 @@ class CardService:
             "drawn_cards": drawn_cards,
             "new_deck_count": [{"count": new_deck_count}]
         }
-=======
-        
-        return all_new_cards
->>>>>>> feature_SCRUM-19_dealing-cards-to-each-player-after-starting-game
