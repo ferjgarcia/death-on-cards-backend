@@ -175,9 +175,8 @@ class CardService:
         if not player:
             raise HTTPException(status_code=403, detail="Player not in this game")
 
-        #Esto por el momento lo dejo asi hasta que tenga bien lo de los turnos
-        #if getattr(game, "turn_player_id", None) not in (None, player_id):
-        #    raise HTTPException(status_code=403, detail="Not your turn") 
+        if game.current_turn is None or game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn") 
         
         cards_in_hand = (
             self._db.query(Card)
@@ -225,3 +224,54 @@ class CardService:
             "drawn_cards": drawn_cards,
             "new_deck_count": [{"count": new_deck_count}]
         }
+
+    def discard_card(self, game_id: int, player_id: int, cards_id: List[int]):
+        """
+        Allows a player to discard one or more cards from their hand.
+        """
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(status_code=403, detail="Player not in this game")
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn") 
+
+        if not cards_id or not isinstance(cards_id, list):
+            raise HTTPException(status_code=400, detail="Invalid card ID list")
+
+        hand_cards = (
+            self._db.query(Card)
+            .filter(Card.player_id == player_id, Card.ubication == "HAND", Card.id.in_(cards_id))
+            .all()
+        )
+
+        if len(hand_cards) != len(cards_id):
+            raise HTTPException(status_code=400, detail="One or more cards not in your hand")
+
+        for card in hand_cards:
+            card.ubication = "DISCARD"
+            card.player_id = None
+            card.is_visible = True 
+
+        self._db.commit()
+
+        discarded_cards = [
+            {
+                "id": c.id,
+                "name": c.name,
+                "type": c.type,
+                "ubication": c.ubication,
+                "is_visible": c.is_visible,
+            }
+            for c in hand_cards
+        ]
+
+        return discarded_cards
