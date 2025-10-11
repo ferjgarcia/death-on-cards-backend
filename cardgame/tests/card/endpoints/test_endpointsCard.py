@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.card.models import Card
 from app.game.models import Game
+from conftest import db_session
 
 CARDS_PER_PLAYER = 6
 
@@ -68,4 +69,57 @@ def test_get_cards_by_player_internal_error(client: TestClient, monkeypatch):
     response = client.get("/card/player/getcards", headers={"Authorization": "Bearer faketoken"})
     assert response.status_code == 500, "Debería retornar 500 en caso de error interno"
     assert response.json()["detail"] == "Internal server error", "Detalle del error incorrecto"
+    
+# --- TEST: Descartar cartas ---
+def test_discard_card_endpoint(client: TestClient, full_game_in_db: Game, db_session: Session):
+    """
+    Verifica que /cards/discard permite descartar cartas correctamente.
+    """
+    game_id = full_game_in_db.id
+    
+    host = None
+    for player in full_game_in_db.player:
+        if player.is_host:
+            host = player
+            break
+    assert host is not None, "No se encontró el host en la partida de prueba."
+    from jose import jwt as jose_jwt
+    from settings import SECRET_KEY, ALGORITHM
+    host_token =  jose_jwt.encode(
+            {"sub": str(host.id), "game_id": game_id}, 
+            SECRET_KEY, 
+            algorithm=ALGORITHM
+        )
+    
+    response = client.post("/games/start", headers={"Authorization": f"Bearer {host_token}"})
+    assert response.status_code == 200, f"Error al iniciar la partida: {response.text}"
+    
+    db_session.refresh(full_game_in_db)
+    
+    # ACT 2: Obtener las cartas del jugador
+    response = client.get("card/player/getcards", headers={"Authorization": f"Bearer {host_token}"})
+    
+    assert response.status_code == 200, f"Error al obtener cartas por jugador: {response.text}"
+    cards = response.json()
+    assert len(cards) > 0, "El jugador no tiene cartas para descartar"
+    # print(f"Cartas en mano antes de descartar: {cards}\n")
+    
+    card_ids_to_discard = [cards[0]['id'], cards[1]['id']]  # Descartar las primeras dos cartas
+    # print(f"Cartas a descartar: {card_ids_to_discard}\n")
+    # ACT 3: Descartar las cartas
+    discard_response = client.post(
+        "/card/discard", 
+        json={"cards_id": card_ids_to_discard}, 
+        headers={"Authorization": f"Bearer {host_token}"}
+    )
+    # print(f"Respuesta al descartar cartas: {discard_response.json()}\n")
+    assert discard_response.status_code == 200, f"Error al descartar cartas: {discard_response.text}"
+    
+    discarded_data = discard_response.json()
+    
+    # ASSERT
+    assert "discarded_cards" in discarded_data, "La respuesta debería contener 'discarded_cards'"
+    discarded_cards = discarded_data["discarded_cards"]
+    assert len(discarded_cards) == len(card_ids_to_discard), \
+        f"Deberían haberse descartado {len(card_ids_to_discard)} cartas, pero se descartaron {len(discarded_cards)}"
     

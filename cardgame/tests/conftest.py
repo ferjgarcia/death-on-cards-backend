@@ -7,6 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from app.models.db import Base, get_db
 from main import app
 from datetime import date
+from app.game.constants import AGATHA_BIRTHDAY
 
 # --- TEST DATABASE CONFIGURATION (unchanged) ---
 SQLALCHEMY_DATABASE_URL = "sqlite:///./test.db"
@@ -90,20 +91,19 @@ def full_game_in_db(db_session):
     from app.game.models import Game
     from app.player.models import Player
     from datetime import date
-    
-    # db = TestingSessionLocal()
 
     new_game = Game(
         name=f"Partida Test",
         is_public=True,
         status="CREATED",
-        max_players=3
+        max_players=3,
+        current_turn=None
     )
     
     player1 = Player(
         name="John Doe",
         avatar_id=1,
-        birthday=date.today(),
+        birthday=AGATHA_BIRTHDAY,
         rol="DETECTIVE",
         is_host=True,
     )
@@ -124,14 +124,10 @@ def full_game_in_db(db_session):
         is_host=False,
     )
     new_game.player = [player1, player2, player3]
-    # db.add(new_game)
-    # db.commit()
-    # db.refresh(new_game)
     db_session.add(new_game)
     db_session.commit()
     db_session.refresh(new_game)
     
-    # db.close()
     
     return new_game
 
