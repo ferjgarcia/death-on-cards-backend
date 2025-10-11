@@ -13,7 +13,10 @@ from app.card.models import Card
 import logging
 from typing import List
 from app.game.models import Game
-from app.card.schemas import CardOut 
+from app.card.schemas import CardOut, DiscardCardRequest
+from app.game.services import GameService
+from app.player.models import Player
+from app.player.services import PlayerService
 
 
 card_router = APIRouter(prefix="/card", tags=["cards"])
@@ -27,10 +30,10 @@ async def add_cards(
 ):
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        player_id = payload.get("sub")
+        player_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
-        count = request.get("count", 0) 
-
+        count = request.get("count", 0)
+        
         service = CardService(db)
         cards = service.add_card(game_id, player_id, count)
 
@@ -88,3 +91,30 @@ def get_cards_by_game(game_id: int, db: Session = Depends(get_db)):
     
     # FastAPI/Pydantic usa CardOut para convertir los objetos SQLAlchemy a JSON
     return cards
+
+@card_router.post("/discard")
+async def discard_card(
+    discard_request: DiscardCardRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme)
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+        cards_id = discard_request.cards_id
+
+        service = CardService(db)
+        discard_card = service.discard_card(game_id, player_id, cards_id)
+
+        # WEBSOCKET NOTIFICATION TO OTHER PLAYERS CAN BE IMPLEMENTED HERE
+        
+        return {"discarded_cards": discard_card}
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        logger.error(f"Error discarding card: {e}")
+        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
