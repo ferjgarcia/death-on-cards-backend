@@ -24,6 +24,9 @@ class Card(Base):
     # --- PROPIEDADES ESPECÍFICAS DE LA PARTIDA ---
     ubication: Mapped[str] = mapped_column(String) 
     is_visible: Mapped[bool] = mapped_column(Boolean) 
+    
+    # --- Orden de la carta si está en el DECK ---
+    deck_order: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
 
     # --- RELACIÓN PARTIDA (1 a Muchos) ---
     game_id: Mapped[int] = mapped_column(ForeignKey("game.id"))

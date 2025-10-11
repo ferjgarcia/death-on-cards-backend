@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from unittest.mock import MagicMock, patch
 from datetime import date
 from typing import List, Dict, Any
+from app.card.models import Card
 
 from main import app
 from app.models.db import get_db
@@ -13,9 +14,17 @@ from app.websocket.manager import websocket_manager
 from sqlalchemy.orm import Session
 from app.game.models import Game
 from jose import jwt as jose_jwt, JWTError 
+from app.player.services import SECRET_KEY, ALGORITHM
+
 
 # Definimos la URL
 GAME_START_URL = "/games/start"
+CARDS_PER_PLAYER = 6
+FULL_DECK_SIZE = 62 
+NOT_SO_FAST_NAME = "Not so fast..."
+REGULAR_CARDS_COUNT = CARDS_PER_PLAYER - 1 # 5
+CARDS_URL = "/cards"
+
 
 
 class TestStartGame:
@@ -209,5 +218,71 @@ class TestStartGame:
 
             # Assertions
             assert response.status_code == 404
-            assert "Player not found in this game" in response.json()["detail"]
-            
+            assert "Player not found in this game" in response.json()["detail"]         
+
+    def test_create_deck_endpoint_creates_and_distribute_card(
+        self, client: TestClient, db_session
+     ):
+        """
+        Verifica que al iniciar el juego:
+        - Se crean las cartas correctamente
+        - Se reparten 6 por jugador
+        - Se pueden consultar las cartas por el endpoint /cards/{game_id}
+        """
+        # --- Crear partida ---
+        response_game = client.post("/games/", json={"name": "Card Test Game", "max_players": 4})
+        assert response_game.status_code == 201
+        game_in_db = db_session.query(Game).filter(Game.name == "Card Test Game").first()
+        assert game_in_db is not None
+        
+        # ---  Crear jugadores ---
+        players = []
+        for i in range(3):
+            response = client.post(
+                "/player/",
+                json={"name": f"Player{i+1}", "avatar_id": i, "birthday": "2000-01-01"},
+                params={"game_id": game_in_db.id}
+            )
+            assert response.status_code == 201
+            data = response.json()
+            players.append(data["player"][i])
+
+        host_id = players[0]["id"]
+        game_id = game_in_db.id
+
+        # ---  Crear token del host ---
+        host_token = jose_jwt.encode(
+            {"sub": str(host_id), "game_id": game_id},
+            SECRET_KEY,
+            algorithm=ALGORITHM
+        )
+
+        valid_payload = {"sub": str(host_id), "game_id": game_id}
+
+        # ---  Mock WS ---
+        with patch("app.game.endpoints.jwt.decode", return_value=valid_payload), \
+             patch("app.websocket.manager.websocket_manager.notify_game_start") as mock_notify:
+
+            # --- 4️⃣ Iniciar el juego ---
+            response = client.post(GAME_START_URL, headers={"Authorization": f"Bearer {host_token}"})
+            assert response.status_code == 200
+            assert response.json()["message"] == "Game started successfully"
+
+        # ---  Verificar en DB ---
+        cards = db_session.query(Card).filter(Card.game_id == game_id).all()
+        assert len(cards) == FULL_DECK_SIZE
+
+        # ---  Verificar distribución ---
+        # Cada jugador debe tener exactamente 6 cartas en mano
+        for player in game_in_db.player:
+            hand_cards = [c for c in cards if c.player_id == player.id and c.ubication == "HAND"]
+            assert len(hand_cards) == CARDS_PER_PLAYER
+            # Una de las cartas debe ser "Not so fast..."
+            assert any(c.name == "Not so fast..." for c in hand_cards)
+
+        # ---  Verificar que el resto esté en DECK ---
+        deck_cards = [c for c in cards if c.ubication == "DECK"]
+        assert len(deck_cards) == (FULL_DECK_SIZE) - CARDS_PER_PLAYER * len(players)
+
+        # --- Verificar que todas las cartas pertenecen a este juego ---
+        assert all(c.game_id == game_id for c in cards)

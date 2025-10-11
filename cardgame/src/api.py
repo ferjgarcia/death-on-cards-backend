@@ -13,3 +13,4 @@ api_router.include_router(games_router)
 api_router.include_router(player_router)
 api_router.include_router(card_router)
 api_router.include_router(websocket_router)
+

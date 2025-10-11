@@ -13,6 +13,7 @@ from jose import jwt, JWTError
 from settings import SECRET_KEY, ALGORITHM
 from app.player.services import PlayerService
 from fastapi.security import OAuth2PasswordBearer
+from app.card.services import CardService
 
 games_router = APIRouter(prefix="/games", tags=["games"])
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")  
@@ -93,6 +94,11 @@ async def start_game(
         game = service.start_game(game_id, player_id)  # start the game
         
         game = service.create_first_turn(game) # assign first turn and roles
+        card_service = CardService(db)
+        
+        deck = card_service.create_deck_and_deal(game_id)
+        if not deck:
+            raise HTTPException(status_code=500, detail="Error creating and dealing cards")
 
         # Notify all players via WebSocket about the game start
         game_state_dict = {
@@ -126,7 +132,6 @@ async def start_game(
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token")
     # except Exception as e:
-    #     raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}") 
 
 @games_router.get("/status")
 async def get_current_status(

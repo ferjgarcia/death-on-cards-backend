@@ -11,7 +11,7 @@ from unittest.mock import patch
 def test_create_deck_creates_cards_and_assigns_to_players(db_session, full_game_in_db):
     """Verifica que se crean cartas, se asignan correctamente y pertenecen a la partida."""
     card_service = CardService(db=db_session)
-    cards = card_service.create_deck(full_game_in_db)
+    cards = card_service.create_deck_and_deal(full_game_in_db.id)
 
     # --- Validaciones generales ---
     assert len(cards) > 0, "No se crearon cartas"
@@ -49,8 +49,8 @@ def test_decks_are_independent_between_games(db_session):
     db_session.commit()
 
     service = CardService(db=db_session)
-    cards_game1 = service.create_deck(game1)
-    cards_game2 = service.create_deck(game2)
+    cards_game1 = service.create_deck_and_deal(game1.id)
+    cards_game2 = service.create_deck_and_deal(game2.id)
 
     ids_game1 = {c.id for c in cards_game1}
     ids_game2 = {c.id for c in cards_game2}
