@@ -73,7 +73,7 @@ def test_create_deck_break_line(db_session, full_game_in_db):
     ]
 
     with patch("app.card.services.MASTER_CARD_SPECS", fake_specs):
-        new_cards = service.create_deck(game)
+        new_cards = service.create_deck_and_deal(game.id)
 
     # Verificamos que el método se ejecutó y se devolvieron cartas
     assert new_cards

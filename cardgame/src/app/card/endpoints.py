@@ -53,15 +53,12 @@ def get_cards_by_player(token: str = Depends(oauth2_scheme), db: Session = Depen
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         player_id = int(payload.get("sub"))
         if player_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid authentication credentials"
-            )
+            raise HTTPException
         cards_in_hand = db.query(Card).filter(
                 Card.player_id == player_id,
                 Card.ubication == "HAND"
             ).all()
-    
+
         return cards_in_hand
     except jwt.JWTError:
         raise HTTPException(
@@ -69,7 +66,6 @@ def get_cards_by_player(token: str = Depends(oauth2_scheme), db: Session = Depen
             detail="Invalid authentication credentials"
         )
     except Exception as e:
-        logger.error(f"Error retrieving cards for player {player_id}: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error"

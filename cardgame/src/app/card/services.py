@@ -156,7 +156,7 @@ class CardService:
         self._db.add_all(all_new_cards)
         self._db.commit()
 
-        # return all_new_cards
+        return all_new_cards
 
     def add_card(self, game_id: int, player_id: int, count: int):
         """

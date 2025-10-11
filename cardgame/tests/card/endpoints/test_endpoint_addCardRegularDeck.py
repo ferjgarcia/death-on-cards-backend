@@ -26,7 +26,9 @@ def test_add_card_draw_from_deck_success(client, full_game_in_db, db_session):
     from app.card.models import Card
 
     service = CardService(db_session)
-    all_cards = service.create_deck(full_game_in_db)
+    all_cards = service.create_deck_and_deal(full_game_in_db.id)
+    if not all_cards:
+        pytest.fail("No cards were created in the deck.")
 
     player = full_game_in_db.player[0]
     player_cards = db_session.query(Card).filter(
@@ -131,7 +133,9 @@ def test_add_card_invalid_quantity(client, full_game_in_db, db_session):
     from app.card.models import Card
 
     service = CardService(db_session)
-    service.create_deck(full_game_in_db)
+    all_cards = service.create_deck_and_deal(full_game_in_db.id)
+    if not all_cards:
+        pytest.fail("No cards were created in the deck.")
 
     player = full_game_in_db.player[0]
 
