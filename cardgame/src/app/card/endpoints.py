@@ -17,6 +17,7 @@ from app.card.schemas import CardOut, DiscardCardRequest
 from app.game.services import GameService
 from app.player.models import Player
 from app.player.services import PlayerService
+from app.websocket.manager import websocket_manager
 
 
 card_router = APIRouter(prefix="/card", tags=["cards"])
@@ -104,10 +105,16 @@ async def discard_card(
         game_id = payload.get("game_id")
         cards_id = discard_request.cards_id
 
-        service = CardService(db)
-        discard_card = service.discard_card(game_id, player_id, cards_id)
+        card_service = CardService(db)
+        discard_card = card_service.discard_card(game_id, player_id, cards_id)
+        
+        player_service = PlayerService(db)
+        player = player_service.get_info_player(player_id)
+        
+        amount = len(discard_card)
 
         # WEBSOCKET NOTIFICATION TO OTHER PLAYERS CAN BE IMPLEMENTED HERE
+        await websocket_manager.notify_cards_discard(game_id, player_id, player.name, amount)
         
         return {"discarded_cards": discard_card}
 
