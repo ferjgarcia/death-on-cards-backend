@@ -49,8 +49,6 @@ class CardService:
         """
         
         num_players = len(game.player)
-        if num_players < 3:
-             raise HTTPException(status_code=400, detail="Se requieren al menos 3 jugadores para repartir roles.")
 
         try:
             # 1. Definiciones de Especificaciones de Cartas Secretas (Specs)
