@@ -7,7 +7,8 @@ import random
 from fastapi import HTTPException
 from app.game.models import Game
 from app.player.models import Player
-from typing import List
+from typing import List, Optional
+from app.player.dtos import Rol
 
 #aca hay 61 cartas en total y luego se agrega 1 mas q es la del final del mazo
 MASTER_CARD_SPECS = [
@@ -40,6 +41,88 @@ class CardService:
 
     def __init__(self, db: Session):
         self._db = db
+        
+    def deal_secret_roles(self, game: Game) -> List[Card]:
+        """
+        Asigna el rol (Murderer, Accomplice, Innocent) a cada jugador, 
+        actualiza su rol en la DB y crea las 3 cartas secretas que recibe cada uno.
+        """
+        
+        num_players = len(game.player)
+        if num_players < 3:
+             raise HTTPException(status_code=400, detail="Se requieren al menos 3 jugadores para repartir roles.")
+
+        try:
+            # 1. Definiciones de Especificaciones de Cartas Secretas (Specs)
+            
+            NORMAL_SECRET_CARD = {"name": "S", "type": CardType.SECRET}
+            MURDERER_CARD = {"name": "YOU'RE THE MURDERER!!", "type": CardType.SECRET}
+            ACCOMPLICE_CARD = {"name": "YOU'RE THE ACCOMPLICE!", "type": CardType.SECRET}
+            
+            # 2. Obtener IDs y seleccionar roles aleatoriamente
+            player_ids = [p.id for p in game.player]
+            
+            # Elegir al Asesino de forma aleatoria
+            murderer_id = random.sample(player_ids, 1)[0]
+            
+            accomplice_id: Optional[int] = None
+            
+            # 3. Elegir al Cómplice (si num_players >= 5)
+            if num_players >= 5:
+                remaining_ids = [pid for pid in player_ids if pid != murderer_id]
+                if remaining_ids:
+                    accomplice_id = random.sample(remaining_ids, 1)[0]
+                
+            all_secret_cards: List[Card] = []
+            
+            # 4. Asignar ROL, crear 3 Cartas Secretas, y marcar para persistencia
+            for player in game.player:
+                player_id = player.id
+                card_specs_to_assign: List[dict] = []
+                
+                # ASIGNACIÓN DE ROL Y DEFINICIÓN DE CARTAS
+                if player_id == murderer_id:
+                    player.rol = Rol.MURDERER
+                    card_specs_to_assign.append(MURDERER_CARD)
+                    filler_count = 2 
+                elif player_id == accomplice_id:
+                    player.rol = Rol.ACCOMPLICE
+                    card_specs_to_assign.append(ACCOMPLICE_CARD)
+                    filler_count = 2
+                else:
+                    player.rol = Rol.DETECTIVE
+                    filler_count = 3 
+                
+                # Marcar al jugador para que su cambio de rol sea guardado en el commit
+                self._db.add(player)
+                
+                for _ in range(filler_count):
+                    card_specs_to_assign.append(NORMAL_SECRET_CARD)
+                    
+                # 5. Crear los objetos Card
+                for spec in card_specs_to_assign:
+                    all_secret_cards.append(
+                        Card(
+                            name=spec["name"],
+                            type=spec["type"],
+                            ubication="SECRET",
+                            is_visible=False,
+                            player=player, 
+                            game=game
+                        )
+                    )
+
+            # 6. Persistir todos los cambios: roles de jugadores y cartas secretas
+            self._db.add_all(all_secret_cards)
+            self._db.commit()
+            return all_secret_cards
+        
+        except HTTPException:
+            self._db.rollback()
+            raise
+        except Exception as e:
+            self._db.rollback()
+            raise HTTPException(status_code=500, detail=f"Error al repartir roles y cartas secretas: {str(e)}")
 
     def create_deck_and_deal(self, game_id):
         """
