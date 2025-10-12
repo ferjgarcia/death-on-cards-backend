@@ -99,6 +99,12 @@ async def start_game(
         deck = card_service.create_deck_and_deal(game_id)
         if not deck:
             raise HTTPException(status_code=500, detail="Error creating and dealing cards")
+        
+        # 3. DEAL SECRET ROLE CARDS
+        secret_cards = card_service.deal_secret_roles(game) 
+        if not secret_cards:
+            raise HTTPException(status_code=500, detail="Error assigning and dealing secret role cards")
+
 
         # Notify all players via WebSocket about the game start
         game_state_dict = {
