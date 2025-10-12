@@ -283,7 +283,7 @@ class CardService:
         if not player:
             raise HTTPException(status_code=403, detail="Player not in this game")
 
-        if game.current_turn is None or game.current_turn != player_id:
+        if game.current_turn != player_id:
             raise HTTPException(status_code=403, detail="Not your turn") 
         
         cards_in_hand = (
@@ -368,10 +368,18 @@ class CardService:
         if len(hand_cards) != len(cards_id):
             raise HTTPException(status_code=400, detail="One or more cards not in your hand")
 
+        # 1. Identificar la ID de la última carta en el proceso de descarte.
+        last_card_id = cards_id[-1]
+
         for card in hand_cards:
             card.ubication = "DISCARD"
             card.player_id = None
-            card.is_visible = True 
+            
+            # 2. La visibilidad depende de si es la última carta descartada
+            if card.id == last_card_id:
+                card.is_visible = True # Carta superior del descarte (visible)
+            else:
+                card.is_visible = False # Cartas que van debajo (ocultas)
 
         self._db.commit()
 

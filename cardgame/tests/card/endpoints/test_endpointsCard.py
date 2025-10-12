@@ -123,3 +123,55 @@ def test_discard_card_endpoint(client: TestClient, full_game_in_db: Game, db_ses
     assert len(discarded_cards) == len(card_ids_to_discard), \
         f"Deberían haberse descartado {len(card_ids_to_discard)} cartas, pero se descartaron {len(discarded_cards)}"
     
+def test_discard_card_websocket_notification(client: TestClient, full_game_in_db: Game, db_session: Session, monkeypatch):
+    """
+    Verifica que /cards/discard envía el mensaje correcto por WebSocket.
+    """
+    game_id = full_game_in_db.id
+    
+    # Obtener el host del juego
+    host = None
+    for player in full_game_in_db.player:
+        if player.is_host:
+            host = player
+            break
+    assert host is not None, "No se encontró el host en la partida de prueba."
+    
+    from jose import jwt as jose_jwt
+    from settings import SECRET_KEY, ALGORITHM
+    host_token = jose_jwt.encode(
+        {"sub": str(host.id), "game_id": game_id}, 
+        SECRET_KEY, 
+        algorithm=ALGORITHM
+    )
+    
+    # Iniciar la partida
+    response = client.post("/games/start", headers={"Authorization": f"Bearer {host_token}"})
+    assert response.status_code == 200, f"Error al iniciar la partida: {response.text}"
+    
+    db_session.refresh(full_game_in_db)
+    
+    # Obtener las cartas del jugador
+    response = client.get("card/player/getcards", headers={"Authorization": f"Bearer {host_token}"})
+    assert response.status_code == 200, f"Error al obtener cartas por jugador: {response.text}"
+    cards = response.json()
+    assert len(cards) > 0, "El jugador no tiene cartas para descartar"
+    
+    card_ids_to_discard = [cards[0]['id'], cards[1]['id']]  # Descartar las primeras dos cartas
+    
+    # Mock para interceptar la notificación por WebSocket
+    async def mock_notify_cards_discard(game_id, player_id, player_name, amount):
+        assert game_id == full_game_in_db.id, "El game_id enviado por WebSocket es incorrecto"
+        assert player_id == host.id, "El player_id enviado por WebSocket es incorrecto"
+        assert player_name == host.name, "El nombre del jugador enviado por WebSocket es incorrecto"
+        assert amount == len(card_ids_to_discard), f"El número de cartas descartadas enviado por WebSocket es incorrecto: {amount}"
+    
+    monkeypatch.setattr("app.websocket.manager.websocket_manager.notify_cards_discard", mock_notify_cards_discard)
+    
+    # Descartar las cartas
+    discard_response = client.post(
+        "/card/discard", 
+        json={"cards_id": card_ids_to_discard}, 
+        headers={"Authorization": f"Bearer {host_token}"}
+    )
+    assert discard_response.status_code == 200, f"Error al descartar cartas: {discard_response.text}"

@@ -48,14 +48,14 @@ def test_add_card_draw_from_deck_success(client, full_game_in_db, db_session):
         c.player_id = None
     db_session.commit()
 
-    #token = create_token(player.id, full_game_in_db.id)
-
     response = client.post(
         "/card/add",
         headers={"Authorization": f"Bearer {token}"},
         json={"count": 2},
     )
-    
+
+    print(response.json())
+
     assert response.status_code == 200
     data = response.json()
 
@@ -161,8 +161,6 @@ def test_add_card_invalid_quantity(client, full_game_in_db, db_session):
         c.player_id = player.id
         c.ubication = "HAND"
     db_session.commit()
-
-    #token = create_token(player.id, full_game_in_db.id)
 
     response = client.post(
         "/card/add",
