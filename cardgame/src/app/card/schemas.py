@@ -3,7 +3,7 @@
 """Card Schemas"""
 
 from pydantic import BaseModel
-from app.card.dtos import CardType, Ubication
+from app.card.dtos import CardType
 
 class CardOut(BaseModel):
     id: int
