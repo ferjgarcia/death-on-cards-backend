@@ -42,6 +42,37 @@ class CardService:
     def __init__(self, db: Session):
         self._db = db
         
+    def get_deck_and_discard_piles(self, game_id: int) -> dict:
+        """
+        Retrieves the count of cards in the main DECK and the names of the top 3 cards 
+        in the DISCARD pile (ordered by most recently discarded, assumed by Card.id DESC).
+        """
+        
+        # 1. Get Deck Count (Ubication = DECK)
+        deck_count = (
+            self._db.query(Card)
+            .filter(Card.game_id == game_id, Card.ubication == "DECK")
+            .count()
+        )
+        
+        # 2. Get Top 3 Discard Cards (Ubication = DISCARD, ordered by most recent/ID DESC)
+        # Usamos Card.id.desc() ya que la ID es auto-incremental y refleja el orden de inserción/actualización.
+        top_discards_db = (
+            self._db.query(Card)
+            .filter(Card.game_id == game_id, Card.ubication == "DISCARD")
+            .order_by(Card.id.desc())
+            .limit(3)
+            .all()
+        )
+        
+        # 3. Formatear la respuesta (solo el nombre de la carta)
+        top_discards_formatted = [{"name": card.name} for card in top_discards_db]
+
+        return {
+            "deck_count": deck_count,
+            "top_discards": top_discards_formatted
+        }
+        
     def deal_secret_roles(self, game: Game) -> List[Card]:
         """
         Asigna el rol (Murderer, Accomplice, Innocent) a cada jugador, 
@@ -124,7 +155,7 @@ class CardService:
 
     def create_deck_and_deal(self, game_id):
         """
-        Crea todas las cartas para la partida, las reparte (1 NSF + 5 regulares)
+        Crea todas las cartas para la partida, las reparte (1 NSF + 5 cartas adicionales)
         y almacena el orden del mazo.
         """
         game = self._db.query(Game).filter(Game.id == game_id).first()
@@ -132,90 +163,83 @@ class CardService:
         num_players = len(game.player)
 
         # Listas para almacenar y segregar las cartas
-        regular_deck_cards: List[Card] = []
-        nsf_deck_cards: List[Card] = []
-        hand_cards: List[Card] = []
-
+        deck_pool_cards: List[Card] = []  # Pool de todas las cartas que irán al reparto de 5 o al mazo
+        nsf_count = 0 
+        
         # 1. Creación y Segregación de Cartas
         for card_spec, count in MASTER_CARD_SPECS:
             
-            is_fast_card = card_spec["name"] == "Not so fast..."
-            current_count = count
-            
-            if is_fast_card:
-                # 1.1. Asignar 1 'Not so fast...' a la mano de cada jugador (3 total)
-                for player in game.player:
-                    hand_cards.append(
-                        Card(
-                            name="Not so fast...",
-                            type="INSTANT",
-                            ubication="HAND",
-                            is_visible=False,
-                            player=player,
-                            game=game
-                        )
-                    )
-                # 1.2. Calcular cuántas 'Not so fast...' quedan para el mazo central
-                remaining_for_deck = count - num_players
-                current_count = remaining_for_deck if remaining_for_deck > 0 else 0
-                
-                # 1.3. Crear las restantes NSF y añadirlas al pool del mazo
-                for _ in range(current_count):
-                    nsf_deck_cards.append(
-                        Card(
-                            name=card_spec["name"],
-                            type=card_spec["type"],
-                            ubication="DECK",
-                            is_visible=False,
-                            game=game
-                        )
-                    )
-            else:
-                # 1.4. Crear todas las cartas regulares y añadirlas al pool regular del mazo
-                for _ in range(current_count):
-                    regular_deck_cards.append(
-                        Card(
-                            name=card_spec["name"],
-                            type=card_spec["type"],
-                            ubication="DECK", # Ubicación inicial
-                            is_visible=False,
-                            game=game
-                        )
-                    )
+            if card_spec["name"] == "Not so fast...":
+                nsf_count = count  # Guardamos el total de NSF
+                continue # No creamos las NSF aquí
 
-        # 2. Repartir 5 cartas REGULARES a cada jugador
-        # Garantizamos que la distribución de 5 cartas NO incluye más NSF.
-        random.shuffle(regular_deck_cards)
+            # 1.1. Crear todas las cartas no-NSF y añadirlas al pool
+            for _ in range(count):
+                deck_pool_cards.append(
+                    Card(
+                        name=card_spec["name"],
+                        type=card_spec["type"],
+                        ubication="DECK", # Ubicación inicial
+                        is_visible=False,
+                        game=game
+                    )
+                )
+
+        # 1.2. Manejo de NSF (Not so fast...)
+        
+        # 1.2.a. Reparto garantizado: 1 NSF a la mano de cada jugador
+        hand_cards: List[Card] = []
+        for player in game.player:
+            hand_cards.append(
+                Card(
+                    name="Not so fast...",
+                    type="INSTANT",
+                    ubication="HAND",
+                    is_visible=False,
+                    player=player,
+                    game=game
+                )
+            )
+        
+        # 1.2.b. Las NSF restantes se añaden al pool general (para el reparto de 5 y el mazo)
+        remaining_nsf = nsf_count - num_players
+        for _ in range(remaining_nsf):
+             deck_pool_cards.append(
+                Card(
+                    name="Not so fast...",
+                    type="INSTANT",
+                    ubication="DECK",
+                    is_visible=False,
+                    game=game
+                )
+            )
+
+        # 2. Repartir 5 cartas adicionales (pueden incluir NSF)
+        random.shuffle(deck_pool_cards) # Mezclamos todo el pool
         
         cards_to_deal_count = num_players * 5
         
         # 2.1. Separar las 5 * N cartas para repartir
-        cards_for_hand_update = regular_deck_cards[:cards_to_deal_count]
-        remaining_regular_deck_cards = regular_deck_cards[cards_to_deal_count:]
+        cards_for_hand_update = deck_pool_cards[:cards_to_deal_count]
+        remaining_deck_cards = deck_pool_cards[cards_to_deal_count:]
         
-        # 2.2. Asignar las 5 cartas regulares a cada jugador
-        player_index = 0
-        cards_per_player_counter = 0
-
-        for card in cards_for_hand_update:
+        # 2.2. Asignar las 5 cartas adicionales a cada jugador
+        
+        for i, card in enumerate(cards_for_hand_update):
             # Seleccionar jugador cíclicamente (0, 1, 2, 0, 1, 2, ...)
-            player = game.player[player_index % num_players]
+            player = game.player[i % num_players]
             
             card.ubication = "HAND"
             card.is_visible = False
             card.player = player
             
-            # Las cartas ya están en la lista original 'regular_deck_cards',
-            # pero las agrupamos para la llamada final a add_all.
             hand_cards.append(card)
-            
-            cards_per_player_counter += 1
-            if cards_per_player_counter % 5 == 0:
-                player_index += 1
                 
-        # 3. Reconstruir el mazo final (Regulares restantes + NSF restantes)
-        final_deck = remaining_regular_deck_cards + nsf_deck_cards
+        # 3. Reconstruir el mazo final con las cartas restantes
+        final_deck = remaining_deck_cards
         random.shuffle(final_deck)
+        
+        # Agregar la carta final (Murderer escapes!) al final del mazo
         final_deck.append(
                         Card(
                             name="Murderer escapes!",
@@ -230,8 +254,8 @@ class CardService:
         
         for order, card in enumerate(final_deck):
             # Asignamos el orden a las cartas que quedan en DECK
-            card.deck_order = order + 1
-            card.ubication = "DECK" # Asegurar que tengan la ubicación final de DECK
+            card.deck_order = order + 1 
+            card.ubication = "DECK" # Asegurar la ubicación final
 
         # 5. Guardar en la base de datos (todas las cartas creadas o modificadas)
         self._db.add_all(all_new_cards)
