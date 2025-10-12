@@ -89,7 +89,6 @@ def get_cards_by_game(game_id: int, db: Session = Depends(get_db)):
         
     cards = db.query(Card).filter(Card.game_id == game_id).all()
     
-    # FastAPI/Pydantic usa CardOut para convertir los objetos SQLAlchemy a JSON
     return cards
 
 @card_router.post("/discard")

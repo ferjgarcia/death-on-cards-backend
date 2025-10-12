@@ -15,3 +15,16 @@ class CardOut(BaseModel):
     
 class DiscardCardRequest(BaseModel):
     cards_id: List[int]
+    
+class DiscardCardName(BaseModel):
+    """Modelo para representar solo el nombre de una carta descartada."""
+    name: str
+
+class DeckStateResponse(BaseModel):
+    """
+    Modelo de respuesta para el estado del mazo.
+    Muestra el conteo del mazo principal y las tres cartas superiores del descarte.
+    """
+    deck_count: int
+    top_discards: List[DiscardCardName]
+    
