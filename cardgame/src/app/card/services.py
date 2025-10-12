@@ -175,7 +175,7 @@ class CardService:
         if not player:
             raise HTTPException(status_code=403, detail="Player not in this game")
 
-        if game.current_turn is None or game.current_turn != player_id:
+        if game.current_turn != player_id:
             raise HTTPException(status_code=403, detail="Not your turn") 
         
         cards_in_hand = (

@@ -25,12 +25,12 @@ def test_add_card_draw_from_deck_success(client, full_game_in_db, db_session):
     from app.card.services import CardService
     from app.card.models import Card
 
-    service = CardService(db_session)
-    all_cards = service.create_deck_and_deal(full_game_in_db.id)
-    if not all_cards:
-        pytest.fail("No cards were created in the deck.")
-
-    player = full_game_in_db.player[0]
+    player = next((p for p in full_game_in_db.player if p.is_host), None) # Host player and birthday AGATHA CHRISTIE
+    token = create_token(player.id, full_game_in_db.id)
+    
+    response = client.post("/games/start", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200, f"Error al iniciar la partida: {response.text}"
+    
     player_cards = db_session.query(Card).filter(
         Card.player_id == player.id, Card.ubication == "HAND"
     ).all()
@@ -40,14 +40,12 @@ def test_add_card_draw_from_deck_success(client, full_game_in_db, db_session):
         c.player_id = None
     db_session.commit()
 
-    token = create_token(player.id, full_game_in_db.id)
-
     response = client.post(
         "/card/add",
         headers={"Authorization": f"Bearer {token}"},
         json={"count": 2},
     )
-
+    print(response.json())
     assert response.status_code == 200
     data = response.json()
 
@@ -132,12 +130,11 @@ def test_add_card_invalid_quantity(client, full_game_in_db, db_session):
     from app.card.services import CardService
     from app.card.models import Card
 
-    service = CardService(db_session)
-    all_cards = service.create_deck_and_deal(full_game_in_db.id)
-    if not all_cards:
-        pytest.fail("No cards were created in the deck.")
-
-    player = full_game_in_db.player[0]
+    player = next((p for p in full_game_in_db.player if p.is_host), None) # Host player and birthday AGATHA CHRISTIE
+    token = create_token(player.id, full_game_in_db.id)
+    
+    response = client.post("/games/start", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200, f"Error al iniciar la partida: {response.text}"
 
     # Le damos 6 cartas a mano
     cards = db_session.query(Card).filter(Card.game_id == full_game_in_db.id).limit(6).all()
@@ -145,8 +142,6 @@ def test_add_card_invalid_quantity(client, full_game_in_db, db_session):
         c.player_id = player.id
         c.ubication = "HAND"
     db_session.commit()
-
-    token = create_token(player.id, full_game_in_db.id)
 
     response = client.post(
         "/card/add",
@@ -183,7 +178,9 @@ def test_add_card_not_enough_deck(client, full_game_in_db, db_session):
     from app.card.models import Card
 
     game = full_game_in_db
-    player = game.player[0]
+
+    player = next((p for p in full_game_in_db.player if p.is_host), None) # Host player and birthday AGATHA CHRISTIE
+    game.current_turn = player.id
 
     db_session.query(Card).filter(Card.player_id == player.id).delete()
     db_session.commit()
