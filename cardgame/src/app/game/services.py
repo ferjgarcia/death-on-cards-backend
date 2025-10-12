@@ -175,3 +175,34 @@ class GameService:
         self.db.refresh(game)
 
         return next_player
+        
+    async def check_and_finish_game(self, game: Game):
+        """Check if the regular deck is empty except for 'Murderer escapes!', and end the game."""
+        from app.card.models import Card
+
+        remaining_cards = self.db.query(Card).filter(
+            Card.game_id == game.id,
+            Card.ubication == "DECK"
+        ).all()
+
+        if len(remaining_cards) == 1 and remaining_cards[0].name.lower() in [
+            "murderer escapes!"
+        ]:
+            game.status = "FINISHED"
+            self.db.commit()
+            self.db.refresh(game)
+
+            from app.websocket.manager import websocket_manager
+            await websocket_manager.broadcast_to_game(
+                {
+                    "event": "game_finished",
+                    "game_id": game.id,
+                    "status": "FINISHED",
+                    "winner": "MURDERER"
+                },
+                game.id
+            )
+        
+
+            return True  
+        return False  

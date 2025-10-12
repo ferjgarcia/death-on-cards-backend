@@ -166,6 +166,9 @@ class CardService:
         game = self._db.query(Game).filter(Game.id == game_id).first()
         if not game:
             raise HTTPException(status_code=404, detail="Game not found")
+            
+        if game.status == "FINISHED" or game.status == "CREATED":
+            raise HTTPException(status_code=409, detail="Game not active")
 
         player = (
             self._db.query(Player)
@@ -188,7 +191,11 @@ class CardService:
 
         deck_cards = (
             self._db.query(Card)
-            .filter(Card.ubication == "DECK", Card.game_id == game_id)
+            .filter(
+                Card.ubication == "DECK",
+                Card.game_id == game_id,
+                Card.name != "Murderer escapes!"
+            )
             .limit(count)
             .all()
         )

@@ -24,13 +24,21 @@ def test_add_card_draw_from_deck_success(client, full_game_in_db, db_session):
     """
     from app.card.services import CardService
     from app.card.models import Card
+    full_game_in_db.status = "IN_PROGRESS"
+    db_session.commit()
 
     service = CardService(db_session)
     all_cards = service.create_deck_and_deal(full_game_in_db.id)
     if not all_cards:
         pytest.fail("No cards were created in the deck.")
-
+    
     player = full_game_in_db.player[0]
+    full_game_in_db.current_turn = player.id
+    db_session.commit()
+
+    token = create_token(player.id, full_game_in_db.id)
+    
+    #player = full_game_in_db.player[0]
     player_cards = db_session.query(Card).filter(
         Card.player_id == player.id, Card.ubication == "HAND"
     ).all()
@@ -40,14 +48,14 @@ def test_add_card_draw_from_deck_success(client, full_game_in_db, db_session):
         c.player_id = None
     db_session.commit()
 
-    token = create_token(player.id, full_game_in_db.id)
+    #token = create_token(player.id, full_game_in_db.id)
 
     response = client.post(
         "/card/add",
         headers={"Authorization": f"Bearer {token}"},
         json={"count": 2},
     )
-
+    
     assert response.status_code == 200
     data = response.json()
 
@@ -101,6 +109,8 @@ def test_add_card_game_not_found(client, full_game_in_db):
 def test_add_card_player_not_in_game(client, full_game_in_db, db_session):
     from app.player.models import Player
     from datetime import date
+    full_game_in_db.status = "IN_PROGRESS"
+    db_session.commit()
 
     # Creamos un jugador ajeno
     outsider = Player(
@@ -131,22 +141,28 @@ def test_add_card_player_not_in_game(client, full_game_in_db, db_session):
 def test_add_card_invalid_quantity(client, full_game_in_db, db_session):
     from app.card.services import CardService
     from app.card.models import Card
+    full_game_in_db.status = "IN_PROGRESS"
+    db_session.commit()
 
     service = CardService(db_session)
     all_cards = service.create_deck_and_deal(full_game_in_db.id)
     if not all_cards:
         pytest.fail("No cards were created in the deck.")
-
     player = full_game_in_db.player[0]
+    full_game_in_db.current_turn = player.id
+    db_session.commit()
 
-    # Le damos 6 cartas a mano
+    token = create_token(player.id, full_game_in_db.id)
+
+    #player = full_game_in_db.player[0]
+
     cards = db_session.query(Card).filter(Card.game_id == full_game_in_db.id).limit(6).all()
     for c in cards:
         c.player_id = player.id
         c.ubication = "HAND"
     db_session.commit()
 
-    token = create_token(player.id, full_game_in_db.id)
+    #token = create_token(player.id, full_game_in_db.id)
 
     response = client.post(
         "/card/add",
@@ -181,9 +197,16 @@ def test_add_card_not_enough_deck(client, full_game_in_db, db_session):
     Covers the branch in CardService where there are not enough cards in the deck -> 409.
     """
     from app.card.models import Card
+    full_game_in_db.status = "IN_PROGRESS"
+    db_session.commit()
 
     game = full_game_in_db
-    player = game.player[0]
+    
+    player = full_game_in_db.player[0]
+    full_game_in_db.current_turn = player.id
+    db_session.commit()
+
+    token = create_token(player.id, full_game_in_db.id)
 
     db_session.query(Card).filter(Card.player_id == player.id).delete()
     db_session.commit()
@@ -191,8 +214,6 @@ def test_add_card_not_enough_deck(client, full_game_in_db, db_session):
     single = Card(name="CardForTest", type="EVENT", ubication="DECK", is_visible = False ,game_id=game.id)
     db_session.add(single)
     db_session.commit()
-
-    token = create_token(player.id, game.id)
 
     response = client.post(
         "/card/add",
@@ -203,3 +224,40 @@ def test_add_card_not_enough_deck(client, full_game_in_db, db_session):
     assert response.status_code == 409
     assert response.json()["detail"] == "Not enough cards in deck"
 
+def test_add_card_game_not_active(client, full_game_in_db, db_session):
+    from app.card.services import CardService
+    full_game_in_db.status = "FINISHED"
+    db_session.commit()
+    
+    player = full_game_in_db.player[0]
+    full_game_in_db.current_turn = player.id
+    db_session.commit()
+    
+    token = create_token(player.id, full_game_in_db.id)
+    
+    response = client.post(
+        "/card/add",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"count": 1},
+    )
+    
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Game not active"
+
+def test_add_card_not_your_turn(client, full_game_in_db, db_session):
+    from app.card.services import CardService
+    full_game_in_db.status = "IN_PROGRESS"
+    full_game_in_db.current_turn = 9999  # Otro jugador
+    db_session.commit()
+    
+    player = full_game_in_db.player[0]
+    token = create_token(player.id, full_game_in_db.id)
+    
+    response = client.post(
+        "/card/add",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"count": 1},
+    )
+    
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Not your turn"

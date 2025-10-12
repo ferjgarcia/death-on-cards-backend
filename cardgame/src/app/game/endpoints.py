@@ -207,6 +207,11 @@ async def end_turn(
                 },
                 game_id
         )
+        game = service.get_info_game(game_id)
+        finished = await service.check_and_finish_game(game)
+
+        if finished:
+            return {"message": "Game finished. Winner: Murderer", "game_id": game_id}
 
         return {
             "message": "Turn ended successfully",
