@@ -16,7 +16,29 @@ from fastapi.security import OAuth2PasswordBearer
 from app.card.services import CardService
 
 games_router = APIRouter(prefix="/games", tags=["games"])
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")  
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login") 
+
+@games_router.get("/deck/state")
+async def get_deck_and_discard_piles(
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme)
+):
+    try:
+        # 1. Decodificar el token para obtener game_id
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        game_id = int(payload.get("game_id"))
+
+        # 2. Llamar al servicio
+        service = CardService(db)
+        deck_state = service.get_deck_state(game_id)
+        
+        return deck_state
+        
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error retrieving deck state: {str(e)}")
+ 
 
 @games_router.get(path="")
 async def list_games(db=Depends(get_db)) -> List[ListGameOut]:
