@@ -53,6 +53,19 @@ class TestStartGame:
         host_id = player_response_data["player"][0]["id"]
         host_token = player_response_data["token"]
         game_id = game_in_db.id
+        
+        client.post(
+            "/player/",
+            json={"name": "Player2", "avatar_id": 2, "birthday": "2000-01-02"},
+            params={"game_id": game_in_db.id}
+        )
+
+        # 1.2. Crear Jugador 3 (alcanza el mínimo de 3)
+        client.post(
+            "/player/",
+            json={"name": "Player3", "avatar_id": 3, "birthday": "2000-01-03"},
+            params={"game_id": game_in_db.id}
+        )
 
         # 2. Mocking de Dependencias (solo Auth y WS)
         valid_payload = {"sub": str(host_id), "game_id": game_id}
@@ -270,7 +283,7 @@ class TestStartGame:
 
         # ---  Verificar en DB ---
         cards = db_session.query(Card).filter(Card.game_id == game_id).all()
-        assert len(cards) == FULL_DECK_SIZE
+        assert len(cards) == FULL_DECK_SIZE + len(players) * 3
 
         # ---  Verificar distribución ---
         # Cada jugador debe tener exactamente 6 cartas en mano
