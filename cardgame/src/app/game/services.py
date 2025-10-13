@@ -11,7 +11,7 @@ from datetime import date
 import calendar
 from app.game.constants import AGATHA_BIRTHDAY
 from app.websocket.manager import websocket_manager
-from app.player.schemas import PlayerInGameResponse
+from app.player.schemas import PlayerStatus
 from app.card.services import CardService
 
 class GameService:
@@ -110,7 +110,7 @@ class GameService:
         """
         Create a response dictionary containing the current game state without player token.
         """
-        players_without_cards = [PlayerInGameResponse.model_validate(p) for p in game.player]
+        players = [PlayerStatus.model_validate(p) for p in game.player]
         actor_hand_cards = [c for c in player.cards if c.ubication == "HAND"]
         actor_secret_cards = [c for c in player.cards if c.ubication == "SECRET"]
     
@@ -120,7 +120,7 @@ class GameService:
         
         return {
             "num_players": len(game.player),
-            "players": players_without_cards,
+            "players": players,
             "current_turn_player": {
                 "id":game.current_turn,
                 "name": next((p.name for p in game.player if p.id == game.current_turn), None)

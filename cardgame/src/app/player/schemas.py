@@ -34,3 +34,12 @@ class GameStateResponse(BaseModel):
     token: str
 
     model_config = ConfigDict(from_attributes=True)
+    
+class PlayerStatus(BaseModel):
+    id: int
+    name: str
+    is_host: bool
+    avatar_id: int
+    birthday: date
+
+    model_config = ConfigDict(from_attributes=True)
