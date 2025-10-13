@@ -320,8 +320,8 @@ class CardService:
                 "id": c.id,
                 "name": c.name,
                 "type": c.type,
-                "ubication": c.ubication,
-                "is_visible": c.is_visible,
+                #"ubication": c.ubication,
+                #"is_visible": c.is_visible,
             }
             for c in deck_cards
         ]
