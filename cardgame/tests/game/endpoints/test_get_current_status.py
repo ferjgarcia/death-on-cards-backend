@@ -57,12 +57,15 @@ def test_get_current_status_game_in_progress(incomplete_game_in_db, client):
         # Verify the structure of the response
         assert "num_players" in data
         assert "players" in data
-        assert "current_turn" in data
+        assert "current_turn_player" in data
+        assert "actor_hand_cards" in data
+        assert "actor_secret_cards" in data
+        assert "top_discard_card" in data
         
         # Since three players exist, num_players should be 3
         assert data["num_players"] == 2
         assert len(data["players"]) == 2
-        assert data["current_turn"] == 2  # current_turn should be set to player with ID 2
+        assert data["current_turn_player"]["id"] == 2  # current_turn should be set to player with ID 2
 
 def test_get_current_status_invalid_token(client):
     """Tests the /games/status endpoint with an invalid token."""

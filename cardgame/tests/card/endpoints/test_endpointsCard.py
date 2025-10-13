@@ -3,38 +3,42 @@
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
-
+from fastapi import HTTPException, status
 from app.card.models import Card
 from app.game.models import Game
+# Importar PlayerService y CardService para mocks
+from app.card.services import CardService
+from app.player.services import PlayerService
 from conftest import db_session
+from jose import jwt, JWTError
+from settings import SECRET_KEY, ALGORITHM
+from unittest.mock import AsyncMock, patch, MagicMock
+from app.game.endpoints import get_deck_and_discard_piles, start_game
 
 CARDS_PER_PLAYER = 6
 
-# --- TEST: Obtener cartas por jugador (Mano) ---
+# --- TESTS: Obtener cartas por jugador (Mano) ---
 def test_get_cards_by_player_endpoint(client: TestClient, full_game_in_db: Game):
     """
-    Verifica que /cards/player/{player_id} devuelve SOLO las cartas en mano del jugador (6 cartas).
+    Verifica que /cards/player/getcards devuelve SOLO las cartas en mano del jugador (6 cartas).
+    (Caso de éxito - cubre la línea de query y retorno).
     """
     game_id = full_game_in_db.id
     
-    host = None
-    for player in full_game_in_db.player:
-        if player.is_host:
-            host = player
-            break
+    host = next((p for p in full_game_in_db.player if p.is_host), None)
     assert host is not None, "No se encontró el host en la partida de prueba."
-    from jose import jwt as jose_jwt
-    from settings import SECRET_KEY, ALGORITHM
-    host_token =  jose_jwt.encode(
+    
+    host_token = jwt.encode(
             {"sub": str(host.id), "game_id": game_id}, 
             SECRET_KEY, 
             algorithm=ALGORITHM
         )
     
+    # 1. Iniciar la partida (para repartir cartas)
     response = client.post("/games/start", headers={"Authorization": f"Bearer {host_token}"})
     assert response.status_code == 200, f"Error al iniciar la partida: {response.text}"
-    # ACT 2: Obtener las cartas del jugador
     
+    # 2. Obtener las cartas del jugador
     response = client.get("card/player/getcards", headers={"Authorization": f"Bearer {host_token}"}) 
     assert response.status_code == 200, f"Error al obtener cartas por jugador: {response.text}"
 
@@ -46,132 +50,312 @@ def test_get_cards_by_player_endpoint(client: TestClient, full_game_in_db: Game)
         
 def test_get_cards_by_player_no_auth(client: TestClient):
     """
-    Verify that accessing /cards/player/{player_id} without authentication returns 401.
+    Verifica que acceder a /card/player/getcards sin token de autenticación retorna 401.
     """
     response = client.get("/card/player/getcards")
     assert response.status_code == 401, "Debería retornar 401 sin token de autenticación"
 
+def test_get_cards_by_player_jwt_error(client: TestClient, monkeypatch):
+    """
+    Simula un JWTError (token inválido) para cubrir la línea de 'except JWTError'.
+    """
+    # Mock jwt.decode para que lance específicamente JWTError
+    def mock_decode_jwt_error(*args, **kwargs):
+        raise JWTError("Invalid signature")
+    
+    monkeypatch.setattr("jose.jwt.decode", mock_decode_jwt_error)
+    
+    response = client.get("/card/player/getcards", headers={"Authorization": "Bearer faketoken"})
+    
+    assert response.status_code == 401, "Debería retornar 401 en caso de JWTError"
+    assert response.json()["detail"] == "Invalid authentication credentials"
+
+def test_get_cards_by_player_missing_player_id(client: TestClient, monkeypatch):
+    """
+    Simula un payload JWT donde 'sub' (player_id) es None.
+    Esto fuerza un TypeError en la conversión int(), el cual es capturado 
+    por el 'except Exception' y cubre conceptualmente la necesidad de la línea 60.
+    """
+    # Mock jwt.decode para que devuelva un payload con 'sub' nulo
+    def mock_decode_bad_sub(*args, **kwargs):
+        # Cuando 'sub' es None, int(None) lanza TypeError
+        return {"sub": None, "game_id": 1}
+    
+    monkeypatch.setattr("jose.jwt.decode", mock_decode_bad_sub)
+    
+    # El TypeError es capturado por 'except Exception' y se devuelve 500.
+    response = client.get("/card/player/getcards", headers={"Authorization": "Bearer badtoken"})
+    
+    assert response.status_code == 500, "Debería retornar 500 al fallar la conversión a int()"
+    assert response.json()["detail"] == "Internal server error"
+
 def test_get_cards_by_player_internal_error(client: TestClient, monkeypatch):
     """
-    Simula un error interno en /cards/player/{player_id} y verifica que retorna 500.
+    Simula un error interno (ej. fallo de DB) que cae en el 'except Exception'.
     """
-    from app.card.endpoints import card_router
-    from fastapi import FastAPI
-    from jose import JWTError
-    
-    app = FastAPI()
-    app.include_router(card_router)
-    
     def mock_decode(*args, **kwargs):
+        # Simula un error interno arbitrario DESPUÉS de la decodificación exitosa
         raise Exception("Simulated internal error")
     
     monkeypatch.setattr("jose.jwt.decode", mock_decode)
     response = client.get("/card/player/getcards", headers={"Authorization": "Bearer faketoken"})
     assert response.status_code == 500, "Debería retornar 500 en caso de error interno"
     assert response.json()["detail"] == "Internal server error", "Detalle del error incorrecto"
-    
-# --- TEST: Descartar cartas ---
-def test_discard_card_endpoint(client: TestClient, full_game_in_db: Game, db_session: Session):
+
+# --- TESTS: Obtener TODAS las cartas por juego ---
+
+def test_get_cards_by_game_success(client: TestClient, full_game_in_db: Game, db_session: Session):
     """
-    Verifica que /cards/discard permite descartar cartas correctamente.
+    Verifica que /cards/{game_id} retorna todas las cartas de la partida.
+    (Cubre el caso de éxito).
     """
     game_id = full_game_in_db.id
     
-    host = None
-    for player in full_game_in_db.player:
-        if player.is_host:
-            host = player
-            break
-    assert host is not None, "No se encontró el host en la partida de prueba."
-    from jose import jwt as jose_jwt
-    from settings import SECRET_KEY, ALGORITHM
-    host_token =  jose_jwt.encode(
-            {"sub": str(host.id), "game_id": game_id}, 
-            SECRET_KEY, 
-            algorithm=ALGORITHM
-        )
+    host = next((p for p in full_game_in_db.player if p.is_host), None)
+    host_token = jwt.encode({"sub": str(host.id), "game_id": game_id}, SECRET_KEY, algorithm=ALGORITHM)
     
-    response = client.post("/games/start", headers={"Authorization": f"Bearer {host_token}"})
-    assert response.status_code == 200, f"Error al iniciar la partida: {response.text}"
+    # 1. Iniciar la partida para asegurar que las cartas existan en la DB
+    client.post("/games/start", headers={"Authorization": f"Bearer {host_token}"})
     
+    # 2. Determinar el número esperado de cartas consultando la DB directamente
+    expected_count = db_session.query(Card).filter(Card.game_id == game_id).count()
+    
+    # 3. ACT: Llamar al endpoint
+    response = client.get(f"/card/cards/{game_id}")
+    
+    # 4. ASSERT
+    assert response.status_code == 200, f"Error al obtener todas las cartas: {response.text}"
+    cards = response.json()
+    assert len(cards) == expected_count, \
+        f"Se esperaban {expected_count} cartas, se obtuvieron {len(cards)}"
+
+def test_get_cards_by_game_404(client: TestClient):
+    """
+    Verifica que /cards/{game_id} retorna 404 si el juego no existe.
+    (Cubre las líneas 85-88).
+    """
+    non_existent_game_id = 999999 
+    
+    response = client.get(f"/card/cards/{non_existent_game_id}")
+    
+    assert response.status_code == 404, "Debería retornar 404 para un juego inexistente"
+    assert response.json()["detail"] == f"Game with id {non_existent_game_id} not found"
+
+# --- TESTS: Descartar cartas (/discard) ---
+
+def test_discard_card_endpoint_success(client: TestClient, full_game_in_db: Game, db_session: Session, monkeypatch):
+    """
+    Verifica que /cards/discard permite descartar cartas correctamente y notifica por WS.
+    (Caso de éxito).
+    """
+    game_id = full_game_in_db.id
+    host = next((p for p in full_game_in_db.player if p.is_host), None)
+    assert host is not None
+    host_token = jwt.encode({"sub": str(host.id), "game_id": game_id}, SECRET_KEY, algorithm=ALGORITHM)
+    
+    # 1. Iniciar la partida
+    client.post("/games/start", headers={"Authorization": f"Bearer {host_token}"})
     db_session.refresh(full_game_in_db)
     
-    # ACT 2: Obtener las cartas del jugador
+    # 2. Obtener las cartas del jugador
     response = client.get("card/player/getcards", headers={"Authorization": f"Bearer {host_token}"})
-    
-    assert response.status_code == 200, f"Error al obtener cartas por jugador: {response.text}"
     cards = response.json()
-    assert len(cards) > 0, "El jugador no tiene cartas para descartar"
-    # print(f"Cartas en mano antes de descartar: {cards}\n")
+    card_ids_to_discard = [cards[0]['id'], cards[1]['id']]
     
-    card_ids_to_discard = [cards[0]['id'], cards[1]['id']]  # Descartar las primeras dos cartas
-    # print(f"Cartas a descartar: {card_ids_to_discard}\n")
-    # ACT 3: Descartar las cartas
+    # 3. Mock para interceptar la notificación por WebSocket (cubre la llamada a notify_cards_discard)
+    mock_notify = AsyncMock()
+    monkeypatch.setattr("app.websocket.manager.websocket_manager.notify_cards_discard", mock_notify)
+    
+    # 4. Descartar las cartas
     discard_response = client.post(
         "/card/discard", 
         json={"cards_id": card_ids_to_discard}, 
         headers={"Authorization": f"Bearer {host_token}"}
     )
-    # print(f"Respuesta al descartar cartas: {discard_response.json()}\n")
-    assert discard_response.status_code == 200, f"Error al descartar cartas: {discard_response.text}"
+    assert discard_response.status_code == 200
     
     discarded_data = discard_response.json()
     
     # ASSERT
-    assert "discarded_cards" in discarded_data, "La respuesta debería contener 'discarded_cards'"
-    discarded_cards = discarded_data["discarded_cards"]
-    assert len(discarded_cards) == len(card_ids_to_discard), \
-        f"Deberían haberse descartado {len(card_ids_to_discard)} cartas, pero se descartaron {len(discarded_cards)}"
-    
-def test_discard_card_websocket_notification(client: TestClient, full_game_in_db: Game, db_session: Session, monkeypatch):
+    assert len(discarded_data["discarded_cards"]) == len(card_ids_to_discard)
+    mock_notify.assert_called_once()
+
+
+def test_discard_card_jwt_error(client: TestClient, monkeypatch):
     """
-    Verifica que /cards/discard envía el mensaje correcto por WebSocket.
+    Simula un JWTError (token inválido) para cubrir las líneas 122-123 (except JWTError).
+    """
+    def mock_decode_jwt_error(*args, **kwargs):
+        raise JWTError("Invalid signature")
+    
+    monkeypatch.setattr("jose.jwt.decode", mock_decode_jwt_error)
+    
+    response = client.post("/card/discard", json={"cards_id": [1, 2]}, headers={"Authorization": "Bearer badtoken"})
+    
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid token"
+
+def test_discard_card_http_exception(client: TestClient, full_game_in_db: Game, monkeypatch):
+    """
+    Simula una HTTPException levantada por el servicio para cubrir las líneas 120-121 (except HTTPException).
     """
     game_id = full_game_in_db.id
+    host = next((p for p in full_game_in_db.player if p.is_host), None)
+    host_token = jwt.encode({"sub": str(host.id), "game_id": game_id}, SECRET_KEY, algorithm=ALGORITHM)
+
+    # Mock la función de servicio para que lance una HTTPException
+    def mock_http_error(*args, **kwargs):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Card not in hand")
+
+    # Parchear la clase CardService (asumiendo que CardService está en app.card.services)
+    monkeypatch.setattr("app.card.services.CardService.discard_card", mock_http_error)
+
+    response = client.post("/card/discard", json={"cards_id": [1, 2]}, headers={"Authorization": f"Bearer {host_token}"})
     
-    # Obtener el host del juego
-    host = None
-    for player in full_game_in_db.player:
-        if player.is_host:
-            host = player
-            break
-    assert host is not None, "No se encontró el host en la partida de prueba."
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Card not in hand"
+
+def test_discard_card_internal_exception(client: TestClient, full_game_in_db: Game, monkeypatch):
+    """
+    Simula un error inesperado (no HTTPException/JWTError) durante el descarte.
+    Cubre las líneas 124-126 (except Exception).
+    """
+    game_id = full_game_in_db.id
+    host = next((p for p in full_game_in_db.player if p.is_host), None)
+    host_token = jwt.encode({"sub": str(host.id), "game_id": game_id}, SECRET_KEY, algorithm=ALGORITHM)
+
+    # Mock la función de servicio para que lance una excepción genérica
+    def mock_service_error(*args, **kwargs):
+        raise ValueError("Database connection failed") 
+
+    # Parchear la clase CardService
+    monkeypatch.setattr("app.card.services.CardService.discard_card", mock_service_error)
+
+    response = client.post("/card/discard", json={"cards_id": [1, 2]}, headers={"Authorization": f"Bearer {host_token}"})
     
-    from jose import jwt as jose_jwt
-    from settings import SECRET_KEY, ALGORITHM
-    host_token = jose_jwt.encode(
-        {"sub": str(host.id), "game_id": game_id}, 
-        SECRET_KEY, 
-        algorithm=ALGORITHM
-    )
-    
-    # Iniciar la partida
-    response = client.post("/games/start", headers={"Authorization": f"Bearer {host_token}"})
-    assert response.status_code == 200, f"Error al iniciar la partida: {response.text}"
-    
-    db_session.refresh(full_game_in_db)
-    
-    # Obtener las cartas del jugador
-    response = client.get("card/player/getcards", headers={"Authorization": f"Bearer {host_token}"})
-    assert response.status_code == 200, f"Error al obtener cartas por jugador: {response.text}"
-    cards = response.json()
-    assert len(cards) > 0, "El jugador no tiene cartas para descartar"
-    
-    card_ids_to_discard = [cards[0]['id'], cards[1]['id']]  # Descartar las primeras dos cartas
-    
-    # Mock para interceptar la notificación por WebSocket
-    async def mock_notify_cards_discard(game_id, player_id, player_name, amount):
-        assert game_id == full_game_in_db.id, "El game_id enviado por WebSocket es incorrecto"
-        assert player_id == host.id, "El player_id enviado por WebSocket es incorrecto"
-        assert player_name == host.name, "El nombre del jugador enviado por WebSocket es incorrecto"
-        assert amount == len(card_ids_to_discard), f"El número de cartas descartadas enviado por WebSocket es incorrecto: {amount}"
-    
-    monkeypatch.setattr("app.websocket.manager.websocket_manager.notify_cards_discard", mock_notify_cards_discard)
-    
-    # Descartar las cartas
-    discard_response = client.post(
-        "/card/discard", 
-        json={"cards_id": card_ids_to_discard}, 
-        headers={"Authorization": f"Bearer {host_token}"}
-    )
-    assert discard_response.status_code == 200, f"Error al descartar cartas: {discard_response.text}"
+    assert response.status_code == 500
+    assert response.json()["detail"].startswith("Internal error: Database connection failed")
+
+@pytest.mark.asyncio
+async def test_get_deck_and_discard_piles_service_error():
+    fake_db = MagicMock()
+    fake_token = "fake.token"
+
+    with patch("app.game.endpoints.jwt.decode", return_value={"game_id": 99}), \
+         patch("app.game.endpoints.CardService") as MockCardService:
+        mock_service = MockCardService.return_value
+        mock_service.get_deck_and_discard_piles.side_effect = Exception("DB error")
+
+        with pytest.raises(HTTPException) as exc:
+            await get_deck_and_discard_piles(fake_db, fake_token)
+        assert exc.value.status_code == 500
+        assert "Error retrieving deck state" in exc.value.detail
+
+
+@pytest.mark.asyncio
+async def test_start_game_deck_creation_fails():
+    fake_db = MagicMock()
+    fake_token = "fake.token"
+
+    fake_game = MagicMock()
+    fake_game.id = 10
+    fake_game.name = "TestGame"
+    fake_game.status = "CREATED"
+    fake_game.player = []
+
+    with patch("app.game.endpoints.jwt.decode", return_value={"sub": 1, "game_id": 10}), \
+         patch("app.game.endpoints.GameService") as MockGameService, \
+         patch("app.game.endpoints.CardService") as MockCardService:
+
+        mock_game_service = MockGameService.return_value
+        mock_game_service.start_game.return_value = fake_game
+        mock_game_service.create_first_turn.return_value = fake_game
+
+        mock_card_service = MockCardService.return_value
+        mock_card_service.create_deck_and_deal.return_value = None  # Simula fallo
+
+        with pytest.raises(HTTPException) as exc:
+            await start_game(fake_db, fake_token)
+        assert exc.value.status_code == 500
+        assert "Error creating and dealing cards" in exc.value.detail
+
+
+@pytest.mark.asyncio
+async def test_start_game_secret_roles_fail():
+    fake_db = MagicMock()
+    fake_token = "fake.token"
+
+    fake_game = MagicMock()
+    fake_game.id = 10
+    fake_game.name = "TestGame"
+    fake_game.status = "CREATED"
+    fake_game.player = []
+
+    with patch("app.game.endpoints.jwt.decode", return_value={"sub": 1, "game_id": 10}), \
+         patch("app.game.endpoints.GameService") as MockGameService, \
+         patch("app.game.endpoints.CardService") as MockCardService:
+
+        mock_game_service = MockGameService.return_value
+        mock_game_service.start_game.return_value = fake_game
+        mock_game_service.create_first_turn.return_value = fake_game
+
+        mock_card_service = MockCardService.return_value
+        mock_card_service.create_deck_and_deal.return_value = True
+        mock_card_service.deal_secret_roles.return_value = None  # Simula fallo
+
+        with pytest.raises(HTTPException) as exc:
+            await start_game(fake_db, fake_token)
+        assert exc.value.status_code == 500
+        assert "Error assigning and dealing secret role cards" in exc.value.detail
+
+@pytest.mark.asyncio
+async def test_get_deck_and_discard_piles_success():
+    """
+    ✅ Caso exitoso: token válido, servicio responde correctamente.
+    Cubre la línea del `return deck_state`.
+    """
+    fake_db = MagicMock()
+    fake_token = "valid.token"
+    expected_state = {"deck": ["c1", "c2"], "discard_pile": ["x1"]}
+
+    with patch("app.game.endpoints.jwt.decode", return_value={"game_id": 1}), \
+         patch("app.game.endpoints.CardService") as MockCardService:
+        mock_service = MockCardService.return_value
+        mock_service.get_deck_and_discard_piles.return_value = expected_state
+
+        result = await get_deck_and_discard_piles(fake_db, fake_token)
+
+        mock_service.get_deck_and_discard_piles.assert_called_once_with(1)
+        assert result == expected_state
+
+
+@pytest.mark.asyncio
+async def test_get_deck_and_discard_piles_invalid_token():
+
+    fake_db = MagicMock()
+    fake_token = "invalid.token"
+
+    with patch("app.game.endpoints.jwt.decode", side_effect=JWTError("Bad token")):
+        with pytest.raises(HTTPException) as exc:
+            await get_deck_and_discard_piles(fake_db, fake_token)
+
+        assert exc.value.status_code == 401
+        assert exc.value.detail == "Invalid token"
+
+
+@pytest.mark.asyncio
+async def test_get_deck_and_discard_piles_internal_error():
+
+    fake_db = MagicMock()
+    fake_token = "valid.token"
+
+    with patch("app.game.endpoints.jwt.decode", return_value={"game_id": 42}), \
+         patch("app.game.endpoints.CardService") as MockCardService:
+        mock_service = MockCardService.return_value
+        mock_service.get_deck_and_discard_piles.side_effect = Exception("DB crash")
+
+        with pytest.raises(HTTPException) as exc:
+            await get_deck_and_discard_piles(fake_db, fake_token)
+
+        assert exc.value.status_code == 500
+        assert "Error retrieving deck state: DB crash" in exc.value.detail

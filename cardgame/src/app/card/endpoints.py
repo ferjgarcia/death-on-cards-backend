@@ -56,8 +56,6 @@ def get_cards_by_player(token: str = Depends(oauth2_scheme), db: Session = Depen
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         player_id = int(payload.get("sub"))
-        if player_id is None:
-            raise HTTPException
         cards_in_hand = db.query(Card).filter(
                 Card.player_id == player_id,
                 Card.ubication == "HAND"
@@ -90,6 +88,7 @@ def get_cards_by_game(game_id: int, db: Session = Depends(get_db)):
         
     cards = db.query(Card).filter(Card.game_id == game_id).all()
     
+    # FastAPI/Pydantic usa CardOut para convertir los objetos SQLAlchemy a JSON
     return cards
 
 @card_router.post("/discard")
@@ -112,7 +111,6 @@ async def discard_card(
         
         amount = len(discard_card)
 
-        # WEBSOCKET NOTIFICATION TO OTHER PLAYERS CAN BE IMPLEMENTED HERE
         await websocket_manager.notify_cards_discard(game_id, player_id, player.name, amount)
         
         return {"discarded_cards": discard_card}

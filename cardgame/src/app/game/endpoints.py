@@ -30,7 +30,7 @@ async def get_deck_and_discard_piles(
 
         # 2. Llamar al servicio
         service = CardService(db)
-        deck_state = service.get_deck_state(game_id)
+        deck_state = service.get_deck_and_discard_piles(game_id)
         
         return deck_state
         
@@ -206,7 +206,7 @@ async def get_current_status(
         if not player or player.game_id != game_id:
             raise HTTPException(status_code=404, detail="Player not found in this game")
         
-        current_turn_response = game_service.create_response_game_current_state(game)
+        current_turn_response = game_service.create_response_game_current_state(game, player)
 
         return current_turn_response
 

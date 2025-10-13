@@ -10,7 +10,9 @@ from fastapi import HTTPException
 from datetime import date
 import calendar
 from app.game.constants import AGATHA_BIRTHDAY
-from app.websocket.manager import websocket_manager  
+from app.websocket.manager import websocket_manager
+from app.player.schemas import PlayerInGameResponse
+from app.card.services import CardService
 
 class GameService:
     """Handles business logic related to Game entities."""
@@ -104,14 +106,28 @@ class GameService:
             "token": player_token               
         }
     
-    def create_response_game_current_state(self, game: Game) -> dict:
+    def create_response_game_current_state(self, game: Game, player: Player) -> dict:
         """
         Create a response dictionary containing the current game state without player token.
         """
+        players_without_cards = [PlayerInGameResponse.model_validate(p) for p in game.player]
+        actor_hand_cards = [c for c in player.cards if c.ubication == "HAND"]
+        actor_secret_cards = [c for c in player.cards if c.ubication == "SECRET"]
+    
+        card_service = CardService(self.db)
+        deck, discard_pile = card_service.get_deck_and_discard_piles(game.id)
+        top_discard_card = discard_pile[-1] if discard_pile else None
+        
         return {
             "num_players": len(game.player),
-            "players": game.player,
-            "current_turn": game.current_turn          
+            "players": players_without_cards,
+            "current_turn_player": {
+                "id":game.current_turn,
+                "name": next((p.name for p in game.player if p.id == game.current_turn), None)
+            } if game.current_turn else None,
+            "actor_hand_cards": actor_hand_cards,
+            "actor_secret_cards": actor_secret_cards,
+            "top_discard_card": top_discard_card
         }
 
     def create_first_turn(self, game: Game) -> Game:

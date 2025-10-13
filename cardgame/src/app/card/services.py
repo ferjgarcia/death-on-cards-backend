@@ -33,6 +33,14 @@ MASTER_CARD_SPECS = [
     ({"name": "And then there was one more...", "type": "EVENT"}, 2),
     ({"name": "Early train to paddington", "type": "EVENT"}, 2),
     ({"name": "Cards off the table", "type": "EVENT"}, 1)
+    # name="Murderer escapes!",
+    # ({"name": "Murderer escapes!", "type": "EVENT"}, 1)
+    
+    # Estas no estan en el mazo por q son secretos
+    # {"name": "S", "type": CardType.SECRET}
+    # {"name": "YOU'RE THE MURDERER!!", "type": CardType.SECRET}
+    # {"name": "YOU'RE THE ACCOMPLICE!", "type": CardType.SECRET}
+
 ]
 
 
@@ -367,15 +375,29 @@ class CardService:
 
         if len(hand_cards) != len(cards_id):
             raise HTTPException(status_code=400, detail="One or more cards not in your hand")
+        
+        # 1. Poner a la ultima carta descartada como is_visible = false
+        discard_cards = (self._db.query(Card)
+            .filter(
+                Card.ubication == "DISCARD",
+                Card.game_id == game_id,
+                Card.name != "Murderer escapes!"
+            )
+            .all()
+        )
+        
+        for c in discard_cards:
+            if c.is_visible == True:
+                c.is_visible = False
 
-        # 1. Identificar la ID de la última carta en el proceso de descarte.
+        # 2. Identificar la ID de la última carta en el proceso de descarte.
         last_card_id = cards_id[-1]
 
         for card in hand_cards:
             card.ubication = "DISCARD"
             card.player_id = None
             
-            # 2. La visibilidad depende de si es la última carta descartada
+            # 3. La visibilidad depende de si es la última carta descartada
             if card.id == last_card_id:
                 card.is_visible = True # Carta superior del descarte (visible)
             else:
