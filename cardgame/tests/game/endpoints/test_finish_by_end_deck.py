@@ -89,7 +89,8 @@ async def test_check_and_finish_game_success(mocker, db_session):
 
     mock_ws.broadcast_to_game.assert_awaited_once_with(
         {
-            "event": "game_finished",
+            "type": "notify",
+            "description": "game_finished",
             "game_id": game.id,
             "status": "FINISHED",
             "winner": "MURDERER"

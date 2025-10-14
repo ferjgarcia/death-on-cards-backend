@@ -229,7 +229,8 @@ async def end_turn(
         from app.websocket.manager import websocket_manager
         await websocket_manager.broadcast_to_game(
                 {
-                    "event": "turn_changed",
+                    "type": "notify",
+                    "description": "turn_changed",
                     "game_id": game_id,
                     "next_player_id": next_player.id
                 },

@@ -215,7 +215,8 @@ class GameService:
             from app.websocket.manager import websocket_manager
             await websocket_manager.broadcast_to_game(
                 {
-                    "event": "game_finished",
+                    "type": "notify",
+                    "description": "game_finished",
                     "game_id": game.id,
                     "status": "FINISHED",
                     "winner": "MURDERER"
