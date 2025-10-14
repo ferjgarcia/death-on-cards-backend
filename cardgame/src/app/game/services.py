@@ -3,6 +3,7 @@
 """Game Services."""
 from app.game.models import Game
 from app.player.models import Player
+from app.card.models import Card
 from typing import List
 from app.game.dtos import ListGameDTO
 from sqlalchemy import func
@@ -115,7 +116,9 @@ class GameService:
         actor_secret_cards = [c for c in player.cards if c.ubication == "SECRET"]
     
         card_service = CardService(self.db)
-        deck, discard_pile = card_service.get_deck_and_discard_piles(game.id)
+        deck_state = card_service.get_deck_and_discard_piles(game.id)
+        deck_count = deck_state.get("deck_count")
+        discard_pile = deck_state.get("top_discards", []) or []
         top_discard_card = discard_pile[-1] if discard_pile else None
         
         return {
@@ -127,7 +130,8 @@ class GameService:
             } if game.current_turn else None,
             "actor_hand_cards": actor_hand_cards,
             "actor_secret_cards": actor_secret_cards,
-            "top_discard_card": top_discard_card
+            "top_discard_card": top_discard_card,
+            "deck_count": deck_count
         }
 
     def create_first_turn(self, game: Game) -> Game:
