@@ -462,7 +462,7 @@ class CardService:
                 raise HTTPException(status_code=400, detail="The cards have to be all the same")
         
         for name_card, count in VALID_PLAY:
-            if (name_card["name"] is name_same and count != len(selected_cards)):
+            if (name_card["name"] == name_same and count != len(selected_cards)):
                 raise HTTPException(status_code=400, detail="Invalid count of cards")
 
         for c in selected_cards:

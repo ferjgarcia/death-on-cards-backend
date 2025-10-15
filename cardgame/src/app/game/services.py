@@ -120,7 +120,7 @@ class GameService:
         deck_count = deck_state.get("deck_count")
         discard_pile = deck_state.get("top_discards", []) or []
         top_discard_card = discard_pile[-1] if discard_pile else None
-        
+        #sets_per_player = [c for c in player.cards if c.ubication == "SET"]
         return {
             "num_players": len(game.player),
             "players": players,
@@ -131,7 +131,8 @@ class GameService:
             "actor_hand_cards": actor_hand_cards,
             "actor_secret_cards": actor_secret_cards,
             "top_discard_card": top_discard_card,
-            "deck_count": deck_count
+            "deck_count": deck_count,
+            #"Sets": 
         }
 
     def create_first_turn(self, game: Game) -> Game:

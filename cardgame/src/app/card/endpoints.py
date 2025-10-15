@@ -38,6 +38,16 @@ async def add_cards(
         service = CardService(db)
         cards = service.add_card(game_id, player_id, count)
 
+        player = db.query(Player).filter(Player.id == player_id).first()
+        player_name = player.name if player else "Unknown"
+
+        await websocket_manager.notify_drawn_cards(
+            game_id=game_id,
+            player_id=player_id,
+            player_name=player_name,
+            amount=count
+        )
+
         return {"cards": cards}
 
     except HTTPException as e:
@@ -123,7 +133,7 @@ async def discard_card(
         logger.error(f"Error discarding card: {e}")
         raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
     
-@card_router.post("/set", response_model=SetResponse)
+@card_router.post("/set")#, response_model=SetResponse
 async def play_set(
     set_request: SetRequest,
     db: Session = Depends(get_db),
@@ -145,7 +155,7 @@ async def play_set(
         
         await websocket_manager.notify_play_set(game_id, player_id, player.name, amount)
         
-        return {"Cards": play_set}
+        # return {"Cards": play_set}
     
     except HTTPException as e:
         raise e

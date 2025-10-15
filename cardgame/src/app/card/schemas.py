@@ -38,8 +38,8 @@ class CardSchema(BaseModel):
     type: CardType
     ubication: Ubication
     is_visible: bool
-    # game_id: int
-    # player_id: int | None = None # Puede ser None si no tiene dueño
+    game_id: int
+    player_id: int | None = None # Puede ser None si no tiene dueño
 
     # ⭐️ CONFIGURACIÓN CLAVE PARA TRABAJAR CON OBJETOS ORM ⭐️
     model_config = ConfigDict(from_attributes=True) 
