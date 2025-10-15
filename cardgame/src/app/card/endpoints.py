@@ -13,7 +13,7 @@ from app.card.models import Card
 import logging
 from typing import List
 from app.game.models import Game
-from app.card.schemas import CardOut, DiscardCardRequest
+from app.card.schemas import CardOut, DiscardCardRequest, SetRequest, SetResponse
 from app.game.services import GameService
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -122,3 +122,40 @@ async def discard_card(
     except Exception as e:
         logger.error(f"Error discarding card: {e}")
         raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+    
+@card_router.post("/set")
+async def play_set(
+    set_request: SetRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme)
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+        cards_id = set_request.cards_id
+
+        card_service = CardService(db)
+        play_set = card_service.play_set(game_id, player_id, cards_id)
+        print("--- Cartas Seleccionadas ---")
+        for card in play_set:
+            # Imprime los atributos que te interesan
+            print(f"ID: {card.id}, Nombre: {card.name}, Ubicación: {card.ubication}, Jugador: {card.player_id}")
+        print("----------------------------")
+        
+        player_service = PlayerService(db)
+        player = player_service.get_info_player(player_id)
+        
+        amount = len(play_set)
+        
+        await websocket_manager.notify_play_set(game_id, player_id, player.name, amount)
+        
+        return play_set
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        logger.error(f"Error playing set: {e}")
+        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+        

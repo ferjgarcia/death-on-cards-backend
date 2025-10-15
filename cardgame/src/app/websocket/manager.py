@@ -101,11 +101,24 @@ class GameWebSocketManager:
     
     async def notify_cards_discard(self, game_id: int , player_id: int, player_name: str, amount: int):
         """
-        N
+        Discard Cards
         """
         message = {
             "type": "notify",
             "description": "discard_card",
+            "player_id": player_id,
+            "player_name": player_name,
+            "amount": amount
+        }
+        await self.broadcast_to_game(message, game_id)
+        
+    async def notify_play_set(self, game_id: int , player_id: int, player_name: str, amount: int):
+        """
+        Play Set
+        """
+        message = {
+            "type": "notify",
+            "description": "play_set",
             "player_id": player_id,
             "player_name": player_name,
             "amount": amount

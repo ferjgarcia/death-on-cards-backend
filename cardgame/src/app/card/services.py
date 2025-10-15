@@ -42,6 +42,15 @@ MASTER_CARD_SPECS = [
     # {"name": "YOU'RE THE ACCOMPLICE!", "type": CardType.SECRET}
 
 ]
+VALID_PLAY = [
+    ({"name": "Miss Marple"}, 3),
+    ({"name": "Parker Pyne"}, 3),
+    ({"name": "Lady Eileen 'Bundle' Brent"}, 3),
+    ({"name": "Hercule Poirot"}, 3),
+    ({"name": "Tommy Beresford"}, 2),
+    ({"name": "Tuppence Beresford"}, 2),
+    ({"name": "Mr Satterthwaite"}, 2)
+]
 
 
 class CardService:
@@ -417,3 +426,51 @@ class CardService:
         ]
 
         return discarded_cards
+    
+    def play_set(self, game_id: int, player_id: int, cards_id: List[int]):
+        
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(status_code=403, detail="Player not in this game")
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn") 
+
+        if not cards_id or not isinstance(cards_id, list):
+            raise HTTPException(status_code=400, detail="Invalid card ID list")
+
+        selected_cards = (
+            self._db.query(Card)
+            .filter(Card.player_id == player_id, Card.ubication == "HAND", Card.id.in_(cards_id))
+            .all()
+        )
+
+        if len(selected_cards) != len(cards_id):
+            raise HTTPException(status_code=400, detail="One or more cards not in your hand")
+        
+        name_same = selected_cards[0].name
+        for c in selected_cards:
+            if c.name != name_same:
+                raise HTTPException(status_code=400, detail="The cards have to be all the same")
+        
+        for name_card, count in VALID_PLAY:
+            if (name_card["name"] is name_same and count != len(selected_cards)):
+                raise HTTPException(status_code=400, detail="Invalid count of cards")
+
+        for c in selected_cards:
+            c.ubication = "SET"
+            c.is_visible = True
+
+        self._db.commit()
+        
+        return selected_cards
+            
+        

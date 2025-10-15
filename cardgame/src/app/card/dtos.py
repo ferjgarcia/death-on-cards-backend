@@ -16,7 +16,7 @@ class Ubication(str, Enum):
     SECRET = "SECRET"
     DISCARD = "DISCARD"
     HAND = "HAND"
-    #proximamente en algun set
+    SET = "SET"
 
 @dataclass
 class CardDTO:

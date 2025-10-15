@@ -28,3 +28,8 @@ class DeckStateResponse(BaseModel):
     deck_count: int
     top_discards: List[DiscardCardName]
     
+class SetRequest(BaseModel):
+    cards_id: List[int]
+
+class SetResponse(BaseModel):
+    Cards: List[CardOut]
