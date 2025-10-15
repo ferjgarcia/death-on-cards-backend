@@ -164,4 +164,3 @@ async def play_set(
     except Exception as e:
         logger.error(f"Error playing set: {e}")
         raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
-        
