@@ -93,6 +93,137 @@ async def test_play_set_success(client: TestClient, full_game_in_db: Game, db_se
         for card_id in card_ids_to_play:
             card_in_db = db_session.get(Card, card_id)
             assert card_in_db.ubication == "SET"
+            
+# ==============================================================================
+# ❌ CASOS DE FALLO DE NEGOCIO (Lógica de CardService) ❌
+# ==============================================================================
+
+def test_play_set_not_your_turn(client: TestClient, full_game_in_db: Game, db_session: Session):
+    """Verifica que no se puede jugar si no es el turno del jugador."""
+    game_id = full_game_in_db.id
+    host = next((p for p in full_game_in_db.player if p.is_host), None)
+    other_player = next((p for p in full_game_in_db.player if not p.is_host), None)
+    
+    # Establecer el turno para el OTRO jugador
+    full_game_in_db.current_turn = other_player.id 
+    db_session.commit()
+
+    host_token = jwt.encode({"sub": str(host.id), "game_id": game_id}, SECRET_KEY, algorithm=ALGORITHM)
+    
+    response = client.post(
+        "/card/set", 
+        json={"cards_id": [1, 2, 3]}, 
+        headers={"Authorization": f"Bearer {host_token}"}
+    )
+    
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Not your turn"
+
+
+def test_play_set_cards_not_in_hand(client: TestClient, full_game_in_db: Game, db_session: Session):
+    """Verifica el fallo si una de las cartas no está en la mano del jugador."""
+    game_id = full_game_in_db.id
+    host = next((p for p in full_game_in_db.player if p.is_host), None)
+    
+    host_token = jwt.encode({"sub": str(host.id), "game_id": game_id}, SECRET_KEY, algorithm=ALGORITHM)
+    full_game_in_db.current_turn = host.id 
+    db_session.commit()
+    
+    # 1. Crear 2 cartas válidas y una inexistente (o de otro lugar)
+    card_ids_to_play = setup_player_hand_for_set(db_session, host, CARD_NAME_3_COUNT, 2)
+    card_ids_to_play.append(999999) # ID que no pertenece al jugador ni a su mano
+    
+    response = client.post(
+        "/card/set", 
+        json={"cards_id": card_ids_to_play}, 
+        headers={"Authorization": f"Bearer {host_token}"}
+    )
+    
+    assert response.status_code == 400
+    assert response.json()["detail"] == "One or more cards not in your hand"
+
+
+def test_play_set_cards_different_names(client: TestClient, full_game_in_db: Game, db_session: Session):
+    """Verifica el fallo si las cartas seleccionadas no tienen el mismo nombre."""
+    game_id = full_game_in_db.id
+    host = next((p for p in full_game_in_db.player if p.is_host), None)
+    
+    host_token = jwt.encode({"sub": str(host.id), "game_id": game_id}, SECRET_KEY, algorithm=ALGORITHM)
+    full_game_in_db.current_turn = host.id 
+    db_session.commit()
+    
+    # 1. Crear dos cartas con nombres diferentes
+    card_ids_to_play = setup_player_hand_for_set(db_session, host, CARD_NAME_3_COUNT, 1)
+    card_ids_to_play.extend(setup_player_hand_for_set(db_session, host, CARD_NAME_2_COUNT, 1))
+    
+    response = client.post(
+        "/card/set", 
+        json={"cards_id": card_ids_to_play}, 
+        headers={"Authorization": f"Bearer {host_token}"}
+    )
+    
+    assert response.status_code == 400
+    assert response.json()["detail"] == "The cards have to be all the same"
+
+def test_play_set_invalid_count(client: TestClient, full_game_in_db: Game, db_session: Session):
+    """Verifica el fallo si la cantidad de cartas es incorrecta para el nombre (ej. 2 Miss Marple)."""
+    game_id = full_game_in_db.id
+    host = next((p for p in full_game_in_db.player if p.is_host), None)
+    
+    host_token = jwt.encode({"sub": str(host.id), "game_id": game_id}, SECRET_KEY, algorithm=ALGORITHM)
+    full_game_in_db.current_turn = host.id 
+    db_session.commit()
+    
+    # 1. Crear 2 cartas de 'Miss Marple' (que requiere 3)
+    card_ids_to_play = setup_player_hand_for_set(db_session, host, CARD_NAME_3_COUNT, 2)
+    
+    response = client.post(
+        "/card/set", 
+        json={"cards_id": card_ids_to_play}, 
+        headers={"Authorization": f"Bearer {host_token}"}
+    )
+    
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid count of cards"
+
+
+# ==============================================================================
+# 🛡️ CASOS DE FALLO DEL ENDPOINT (Excepciones del Router) 🛡️
+# ==============================================================================
+
+def test_play_set_jwt_error(client: TestClient, monkeypatch):
+    """Verifica la gestión de un JWTError (token inválido)."""
+    def mock_decode_jwt_error(*args, **kwargs):
+        raise JWTError("Invalid signature")
+    
+    monkeypatch.setattr("jose.jwt.decode", mock_decode_jwt_error)
+    
+    response = client.post("/card/set", json={"cards_id": [1, 2]}, headers={"Authorization": "Bearer badtoken"})
+    
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid token"
+
+def test_play_set_internal_error(client: TestClient, full_game_in_db: Game, monkeypatch):
+    """
+    Verifica la gestión de un error inesperado (except Exception) durante el proceso.
+    Cubre las líneas del logger y la excepción genérica 500.
+    """
+    game_id = full_game_in_db.id
+    host = next((p for p in full_game_in_db.player if p.is_host), None)
+    host_token = jwt.encode({"sub": str(host.id), "game_id": game_id}, SECRET_KEY, algorithm=ALGORITHM)
+
+    # Mock la función de servicio para que lance una excepción genérica
+    def mock_service_error(*args, **kwargs):
+        raise RuntimeError("Unexpected DB issue during set creation") 
+
+    # Parchear la clase CardService
+    monkeypatch.setattr("app.card.services.CardService.play_set", mock_service_error)
+
+    response = client.post("/card/set", json={"cards_id": [1, 2]}, headers={"Authorization": f"Bearer {host_token}"})
+    
+    assert response.status_code == 500
+    assert response.json()["detail"].startswith("Internal error: Unexpected DB issue during set creation")
+
 
 
 # def test_play_set_not_your_turn(client, game_with_cards_in_hand,mock_external_services):
