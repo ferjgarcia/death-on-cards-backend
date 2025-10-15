@@ -37,6 +37,16 @@ async def add_cards(
         
         service = CardService(db)
         cards = service.add_card(game_id, player_id, count)
+        
+        player = db.query(Player).filter(Player.id == player_id).first()
+        player_name = player.name if player else "Unknown"
+
+        await websocket_manager.notify_drawn_cards(
+            game_id=game_id,
+            player_id=player_id,
+            player_name=player_name,
+            amount=count
+        )
 
         return {"cards": cards}
 
