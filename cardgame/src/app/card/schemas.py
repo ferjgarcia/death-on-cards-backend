@@ -2,7 +2,7 @@
 
 """Card Schemas"""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from app.card.dtos import CardType, Ubication
 from typing import List
 
@@ -12,6 +12,7 @@ class CardOut(BaseModel):
     type: CardType
     # ubication: Ubication
     # is_visible: bool
+    
     
 class DiscardCardRequest(BaseModel):
     cards_id: List[int]
@@ -31,5 +32,17 @@ class DeckStateResponse(BaseModel):
 class SetRequest(BaseModel):
     cards_id: List[int]
 
+class CardSchema(BaseModel):
+    id: int
+    name: str
+    type: CardType
+    ubication: Ubication
+    is_visible: bool
+    # game_id: int
+    # player_id: int | None = None # Puede ser None si no tiene dueño
+
+    # ⭐️ CONFIGURACIÓN CLAVE PARA TRABAJAR CON OBJETOS ORM ⭐️
+    model_config = ConfigDict(from_attributes=True) 
+
 class SetResponse(BaseModel):
-    Cards: List[CardOut]
+    Cards: List[CardSchema]

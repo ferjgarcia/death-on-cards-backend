@@ -28,7 +28,7 @@ def setup_player_hand_for_set(db: Session, player: Player, card_name: str, count
             game_id=player.game_id, 
             player_id=player.id, 
             name=card_name, 
-            type="Detective", # Asumimos 'Detective' para estos nombres
+            type="DETECTIVE", # Asumimos 'Detective' para estos nombres
             ubication="HAND",
             is_visible=False
         )
@@ -66,7 +66,8 @@ async def test_play_set_success(client: TestClient, full_game_in_db: Game, db_se
     # Mock para PlayerService.get_info_player (solo necesitamos el nombre)
     with patch("app.card.endpoints.PlayerService") as MockPlayerService:
         mock_player_service = MockPlayerService.return_value
-        mock_player_service.get_info_player.return_value = MagicMock(name=host.name)
+        mock_player_service.get_info_player.return_value = MagicMock()
+        mock_player_service.get_info_player.return_value.name = host.name
     
         # 4. ACT: Jugar el conjunto
         response = client.post(
@@ -79,18 +80,20 @@ async def test_play_set_success(client: TestClient, full_game_in_db: Game, db_se
         assert response.status_code == 200, f"Fallo al jugar el conjunto: {response.text}"
         
         played_set = response.json()
+        played_cards_list = played_set["Cards"] 
         print(response.json())
-        assert len(played_set) == 3
-        assert played_set[0]["ubication"] == "SET"
-        assert played_set[0]["is_visible"] is True
+        assert len(played_cards_list) == 3
+        assert played_cards_list[0]["ubication"] == "SET"
+        assert played_cards_list[0]["is_visible"] is True
         
         # Verificar notificación
         mock_notify.assert_called_once_with(game_id, host.id, host.name, 3)
         
         # Verificar estado en DB
         for card_id in card_ids_to_play:
-            card_in_db = db_session.query(Card).get(card_id)
+            card_in_db = db_session.get(Card, card_id)
             assert card_in_db.ubication == "SET"
+
 
 # def test_play_set_not_your_turn(client, game_with_cards_in_hand,mock_external_services):
 #     """Prueba el error 403 cuando un jugador intenta jugar fuera de su turno."""
