@@ -52,3 +52,7 @@ class StealRequest(BaseModel):
 class StolenResponse(BaseModel):
     stolen_cards: List[CardSchema]
 
+class SetSchema:
+    id: int
+    name: str
+

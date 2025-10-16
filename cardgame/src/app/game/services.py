@@ -111,7 +111,17 @@ class GameService:
         """
         Create a response dictionary containing the current game state without player token.
         """
-        players = [PlayerStatus.model_validate(p) for p in game.player]
+        players = [p for p in game.player]
+        players = [
+                    {
+                        "id": player.id,
+                        "name": player.name,
+                        "is_host": player.is_host,
+                        "avatar_id": player.avatar_id,
+                        "set": [SetSchema.model_validate(card) for card in player.cards if card.ubication == "SET"]
+                    }
+                    for player in players
+                ]
         actor_hand_cards = [c for c in player.cards if c.ubication == "HAND"]
         actor_secret_cards = [c for c in player.cards if c.ubication == "SECRET"]
     
@@ -120,7 +130,7 @@ class GameService:
         deck_count = deck_state.get("deck_count")
         discard_pile = deck_state.get("top_discards", []) or []
         top_discard_card = discard_pile[-1] if discard_pile else None
-        #sets_per_player = [c for c in player.cards if c.ubication == "SET"]
+        
         return {
             "num_players": len(game.player),
             "players": players,
@@ -132,7 +142,6 @@ class GameService:
             "actor_secret_cards": actor_secret_cards,
             "top_discard_card": top_discard_card,
             "deck_count": deck_count,
-            #"Sets": 
         }
 
     def create_first_turn(self, game: Game) -> Game:
