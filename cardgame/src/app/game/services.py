@@ -14,6 +14,7 @@ from app.game.constants import AGATHA_BIRTHDAY
 from app.websocket.manager import websocket_manager
 from app.player.schemas import PlayerStatus
 from app.card.services import CardService
+from app.card.schemas import SetSchema
 
 class GameService:
     """Handles business logic related to Game entities."""
