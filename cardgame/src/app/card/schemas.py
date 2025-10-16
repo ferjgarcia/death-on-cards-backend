@@ -41,8 +41,14 @@ class CardSchema(BaseModel):
     game_id: int
     player_id: int | None = None # Puede ser None si no tiene dueño
 
-    # ⭐️ CONFIGURACIÓN CLAVE PARA TRABAJAR CON OBJETOS ORM ⭐️
     model_config = ConfigDict(from_attributes=True) 
 
 class SetResponse(BaseModel):
     Cards: List[CardSchema]
+    
+class StealRequest(BaseModel):
+    cards_id: List[int] #ID de las cartas que componen al set
+
+class StolenResponse(BaseModel):
+    stolen_cards: List[CardSchema]
+

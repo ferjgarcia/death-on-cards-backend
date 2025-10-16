@@ -472,5 +472,53 @@ class CardService:
         self._db.commit()
         
         return selected_cards
-            
+    
+    def steal_set(self, game_id: int, player_id: int, cards_id: List[int]):
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(status_code=403, detail="Player not in this game")
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        if not cards_id or not isinstance(cards_id, list):
+            raise HTTPException(status_code=400, detail="Invalid card ID list")
         
+        #1. Obtenemos las cartas que se intentan robar desde la base de datos.
+        stolen_cards = self._db.query(Card).filter(Card.id.in_(cards_id)).all()
+
+        # 2. Verificamos que todas las cartas solicitadas existan.
+        if len(stolen_cards) != len(cards_id):
+            raise HTTPException(status_code=404, detail="One or more cards not found")
+
+        # 3. Verificamos que las cartas pertenezcan a un único oponente.
+        victim_id = stolen_cards[0].player_id
+        
+        if not victim_id:
+            raise HTTPException(status_code=400, detail="The selected set has no owner")
+            
+        if victim_id == player_id:
+            raise HTTPException(status_code=400, detail="You cannot steal from yourself")
+
+        # 4. Verificamos que TODAS las cartas sean parte de un set y pertenezcan al mismo jugador.
+        for card in stolen_cards:
+            if card.ubication != "SET":
+                raise HTTPException(status_code=400, detail="You can only steal cards that are part of a set")
+            if card.player_id != victim_id:
+                raise HTTPException(status_code=400, detail="The selected cards do not belong to the same player")
+        
+        # Si todas las validaciones pasan, procedemos a transferir las cartas.
+        for card in stolen_cards:
+            card.player_id = player_id # Asignamos el nuevo dueño
+
+        self._db.commit()
+
+        return stolen_cards

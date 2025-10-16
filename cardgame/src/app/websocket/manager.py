@@ -140,6 +140,19 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
+    async def notify_stolen_set(self, game_id: int , player_id: int, player_name: str, amount: int):
+        """
+        Stolen Set
+        """
+        message = {
+            "type": "notify",
+            "description": "steal_set",
+            "player_id": player_id,
+            "player_name": player_name,
+            "amount": amount
+        }
+        await self.broadcast_to_game(message, game_id)
+
 
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
