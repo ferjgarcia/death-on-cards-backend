@@ -257,3 +257,31 @@ async def end_turn(
     except Exception as e:
         print(e)
         raise HTTPException(status_code=500, detail="Internal server error")
+
+@games_router.get("/card-draft")
+async def get_card_draft(
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme)
+):
+    """
+    Returns the 3 draft cards (ubication='DRAFT') for the current game.
+
+    The JWT token must contain a valid 'game_id'.
+    """
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        game_id = int(payload.get("game_id"))
+
+        card_service = CardService(db)
+        draft_cards = card_service.get_draft_cards(game_id)
+
+        return {
+            "card_draft": [{"id": c.id, "name": c.name} for c in draft_cards]
+        }
+
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Error retrieving draft cards: {str(e)}"
+        )

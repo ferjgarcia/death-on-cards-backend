@@ -293,9 +293,66 @@ class TestStartGame:
             # Una de las cartas debe ser "Not so fast..."
             assert any(c.name == "Not so fast..." for c in hand_cards)
 
-        # ---  Verificar que el resto esté en DECK ---
+        # --- Verificar que el resto esté en DECK ---
         deck_cards = [c for c in cards if c.ubication == "DECK"]
-        assert len(deck_cards) == (FULL_DECK_SIZE) - CARDS_PER_PLAYER * len(players)
+        draft_cards = [c for c in cards if c.ubication == "DRAFT"]
+
+        # Nuevo total esperado (resta también las del draft)
+        expected_deck_count = FULL_DECK_SIZE - CARDS_PER_PLAYER * len(players) - len(draft_cards)
+        assert len(deck_cards) == expected_deck_count
+
+        # Verificar que hay 3 cartas en el draft
+        assert len(draft_cards) == 3
 
         # --- Verificar que todas las cartas pertenecen a este juego ---
         assert all(c.game_id == game_id for c in cards)
+
+def test_get_card_draft_returns_correct_format(client: TestClient, db_session: Session, game_in_db: Game):
+
+    response_player = client.post(
+        "/player/",
+        json={"name": "HostPlayer", "avatar_id": 1, "birthday": "2000-01-01"},
+        params={"game_id": game_in_db.id}
+    )
+    player_data = response_player.json()
+    host_id = player_data["player"][0]["id"]
+    host_token = player_data["token"]
+
+    from app.card.models import Card
+
+    for i in range(3):
+        draft_card = Card(
+            name=f"DraftCard{i+1}",
+            type="REGULAR",  
+            game_id=game_in_db.id,
+            ubication="DRAFT",
+            is_visible=True  
+        )
+        db_session.add(draft_card)
+
+    db_session.commit()
+
+    response = client.get("/games/card-draft", headers={"Authorization": f"Bearer {host_token}"})
+    assert response.status_code == 200
+
+    data = response.json()
+    assert "card_draft" in data
+    assert len(data["card_draft"]) == 3
+    assert all("id" in c and "name" in c for c in data["card_draft"])
+
+CARD_DRAFT_URL = "/games/card-draft"
+
+def test_get_card_draft_invalid_token(client):
+    with patch("app.game.endpoints.jwt.decode", side_effect=JWTError):
+        res = client.get(CARD_DRAFT_URL, headers={"Authorization": "Bearer badtoken"})
+        assert res.status_code == 401
+        assert res.json()["detail"] == "Invalid token"
+
+
+def test_get_card_draft_service_exception(client):
+    fake_payload = {"game_id": 1}
+    with patch("app.game.endpoints.jwt.decode", return_value=fake_payload), \
+         patch("app.game.endpoints.CardService.get_draft_cards", side_effect=Exception("DB down")):
+        res = client.get(CARD_DRAFT_URL, headers={"Authorization": "Bearer faketoken"})
+        assert res.status_code == 500
+        assert "Error retrieving draft cards" in res.json()["detail"]

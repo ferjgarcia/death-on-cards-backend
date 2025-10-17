@@ -9,48 +9,7 @@ from app.game.models import Game
 from app.player.models import Player
 from typing import List, Optional
 from app.player.dtos import Rol
-
-#aca hay 61 cartas en total y luego se agrega 1 mas q es la del final del mazo
-MASTER_CARD_SPECS = [
-    ({"name": "Not so fast...", "type": "INSTANT", "ubication": "DECK"}, 10),
-    ({"name": "Harley Quin Wildcard", "type": "DETECTIVE"}, 4),
-    ({"name": "Adriane OLiver", "type": "DETECTIVE"}, 3),
-    ({"name": "Miss Marple", "type": "DETECTIVE"}, 3),
-    ({"name": "Parker Pyne", "type": "DETECTIVE"}, 3),
-    ({"name": "Lady Eileen 'Bundle' Brent", "type": "DETECTIVE"}, 3),
-    ({"name": "Hercule Poirot", "type": "DETECTIVE"}, 3),
-    ({"name": "Tommy Beresford", "type": "DETECTIVE"}, 2),
-    ({"name": "Tuppence Beresford", "type": "DETECTIVE"}, 2),
-    ({"name": "Mr Satterthwaite", "type": "DETECTIVE"}, 2),
-    ({"name": "Blackmailed", "type": "DEVIOUS"}, 1),
-    ({"name": "Social Faux Pas", "type": "DEVIOUS"}, 3),
-    ({"name": "Delay the murderer's escape!", "type": "EVENT"}, 3),
-    ({"name": "Point your suspicions", "type": "EVENT"}, 3),
-    ({"name": "Dead card folly", "type": "EVENT"}, 3),
-    ({"name": "Another Victim", "type": "EVENT"}, 2),
-    ({"name": "Look into the ashes", "type": "EVENT"}, 3),
-    ({"name": "Card trade", "type": "EVENT"}, 3),
-    ({"name": "And then there was one more...", "type": "EVENT"}, 2),
-    ({"name": "Early train to paddington", "type": "EVENT"}, 2),
-    ({"name": "Cards off the table", "type": "EVENT"}, 1)
-    # name="Murderer escapes!",
-    # ({"name": "Murderer escapes!", "type": "EVENT"}, 1)
-    
-    # Estas no estan en el mazo por q son secretos
-    # {"name": "S", "type": CardType.SECRET}
-    # {"name": "YOU'RE THE MURDERER!!", "type": CardType.SECRET}
-    # {"name": "YOU'RE THE ACCOMPLICE!", "type": CardType.SECRET}
-
-]
-VALID_PLAY = [
-    ({"name": "Miss Marple"}, 3),
-    ({"name": "Parker Pyne"}, 3),
-    ({"name": "Lady Eileen 'Bundle' Brent"}, 3),
-    ({"name": "Hercule Poirot"}, 3),
-    ({"name": "Tommy Beresford"}, 2),
-    ({"name": "Tuppence Beresford"}, 2),
-    ({"name": "Mr Satterthwaite"}, 2)
-]
+from app.card.constants import VALID_PLAY, MASTER_CARD_SPECS, WILDCARD
 
 
 class CardService:
@@ -255,6 +214,12 @@ class CardService:
         # 3. Reconstruir el mazo final con las cartas restantes
         final_deck = remaining_deck_cards
         random.shuffle(final_deck)
+
+        #3.1 extraer las cartas para el draft
+        draft_cards = final_deck[:3]
+        for card in draft_cards:
+            card.ubication = "DRAFT"
+        final_deck = final_deck[3:] 
         
         # Agregar la carta final (Murderer escapes!) al final del mazo
         final_deck.append(
@@ -267,7 +232,7 @@ class CardService:
                         ))
         
         # 4. Asignar orden de mazo
-        all_new_cards = hand_cards + final_deck
+        all_new_cards = hand_cards + draft_cards + final_deck
         
         for order, card in enumerate(final_deck):
             # Asignamos el orden a las cartas que quedan en DECK
@@ -385,7 +350,6 @@ class CardService:
         if len(hand_cards) != len(cards_id):
             raise HTTPException(status_code=400, detail="One or more cards not in your hand")
         
-        # 1. Poner a la ultima carta descartada como is_visible = false
         discard_cards = (self._db.query(Card)
             .filter(
                 Card.ubication == "DISCARD",
@@ -399,18 +363,16 @@ class CardService:
             if c.is_visible == True:
                 c.is_visible = False
 
-        # 2. Identificar la ID de la última carta en el proceso de descarte.
         last_card_id = cards_id[-1]
 
         for card in hand_cards:
             card.ubication = "DISCARD"
             card.player_id = None
             
-            # 3. La visibilidad depende de si es la última carta descartada
             if card.id == last_card_id:
-                card.is_visible = True # Carta superior del descarte (visible)
+                card.is_visible = True 
             else:
-                card.is_visible = False # Cartas que van debajo (ocultas)
+                card.is_visible = False 
 
         self._db.commit()
 
@@ -426,6 +388,18 @@ class CardService:
         ]
 
         return discarded_cards
+        
+    def get_draft_cards(self, game_id: int):
+        """
+        Returns the 3 draft cards for the given game.
+        """
+        cards = (
+            self._db.query(Card)
+            .filter(Card.game_id == game_id, Card.ubication == "DRAFT")
+            .limit(3)
+            .all()
+        )
+        return cards
     
     def play_set(self, game_id: int, player_id: int, cards_id: List[int]):
         
@@ -455,15 +429,27 @@ class CardService:
 
         if len(selected_cards) != len(cards_id):
             raise HTTPException(status_code=400, detail="One or more cards not in your hand")
-        
-        name_same = selected_cards[0].name
+
+        name_same = next((c.name for c in selected_cards if c.name != "Harley Quin Wildcard"), None)
+
+        if not name_same:
+            raise HTTPException(status_code=400, detail="The cards can't be all Harley Quin Wildcard")
+
         for c in selected_cards:
-            if c.name != name_same:
-                raise HTTPException(status_code=400, detail="The cards have to be all the same")
-        
+            if c.name != name_same and c.name != "Harley Quin Wildcard":
+                raise HTTPException(
+                    status_code=400, 
+                    detail="The cards must all have the same name or be Harley Quin Wildcards"
+        )
+                
         for name_card, count in VALID_PLAY:
             if (name_card["name"] == name_same and count != len(selected_cards)):
                 raise HTTPException(status_code=400, detail="Invalid count of cards")
+
+        beresford_brothers_set = [c for c in selected_cards if c.name == "Tuppence Beresford" or c.name == "Tommy Beresford" or c.name == "Harley Quin Wildcard"]
+        
+        if beresford_brothers_set != 2 and len(selected_cards) == 2:
+            raise HTTPException(status_code=400, detail="The Beresford set need Tuppence x2, Tommy x2, both of them or one of them and a Wildcard")
 
         for c in selected_cards:
             c.ubication = "SET"
@@ -473,16 +459,19 @@ class CardService:
         
         return selected_cards
     
-    def steal_set(self, game_id: int, player_id: int, cards_id: List[int]):
+    def steal_set(self, game_id: int, player_id: int, cards_id: List[int], card_event_id: int):
         game = self._db.query(Game).filter(Game.id == game_id).first()
         if not game:
             raise HTTPException(status_code=404, detail="Game not found")
-
         player = (
             self._db.query(Player)
             .filter(Player.id == player_id, Player.game_id == game_id)
             .first()
         )
+        card = self._db.query(Card).filter(Card.id == card_event_id, Card.game_id == game_id).first()
+        if not card and card.name != "ANOTHER VICTIM":
+            raise HTTPException(status_code=400, detail="This card can't steal a set, use the card: Another Victim")
+        
         if not player:
             raise HTTPException(status_code=403, detail="Player not in this game")
 
@@ -492,14 +481,11 @@ class CardService:
         if not cards_id or not isinstance(cards_id, list):
             raise HTTPException(status_code=400, detail="Invalid card ID list")
         
-        #1. Obtenemos las cartas que se intentan robar desde la base de datos.
         stolen_cards = self._db.query(Card).filter(Card.id.in_(cards_id)).all()
 
-        # 2. Verificamos que todas las cartas solicitadas existan.
         if len(stolen_cards) != len(cards_id):
             raise HTTPException(status_code=404, detail="One or more cards not found")
 
-        # 3. Verificamos que las cartas pertenezcan a un único oponente.
         victim_id = stolen_cards[0].player_id
         
         if not victim_id:
@@ -508,16 +494,14 @@ class CardService:
         if victim_id == player_id:
             raise HTTPException(status_code=400, detail="You cannot steal from yourself")
 
-        # 4. Verificamos que TODAS las cartas sean parte de un set y pertenezcan al mismo jugador.
         for card in stolen_cards:
             if card.ubication != "SET":
                 raise HTTPException(status_code=400, detail="You can only steal cards that are part of a set")
             if card.player_id != victim_id:
                 raise HTTPException(status_code=400, detail="The selected cards do not belong to the same player")
         
-        # Si todas las validaciones pasan, procedemos a transferir las cartas.
         for card in stolen_cards:
-            card.player_id = player_id # Asignamos el nuevo dueño
+            card.player_id = player_id 
 
         self._db.commit()
 

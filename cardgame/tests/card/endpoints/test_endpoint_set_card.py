@@ -14,6 +14,7 @@ from fastapi import status
 CARD_NAME_3_COUNT = "Miss Marple"
 CARD_NAME_2_COUNT = "Tommy Beresford"
 INVALID_CARD_NAME = "Invalid Card"
+CARD_ANOTHER_VICTIM = "Another Victim"
 
 # --- UTILIDAD: Crear cartas en la mano del jugador para la prueba ---
 def setup_player_hand_for_set(
@@ -29,7 +30,6 @@ def setup_player_hand_for_set(
     # ⭐️ LÓGICA DE BORRADO CONDICIONAL
     if clear_hand:
         db.query(Card).filter(Card.player_id == player.id, Card.ubication == "HAND").delete()
-        
     # Crear las cartas con el nombre y ubicación correctos
     for i in range(count):
         new_card = Card(
@@ -80,7 +80,9 @@ async def test_play_set_success(client: TestClient, full_game_in_db: Game, db_se
         # 4. ACT: Jugar el conjunto
         response = client.post(
             "/card/set", 
-            json={"cards_id": card_ids_to_play}, 
+            json={
+                "cards_id": card_ids_to_play
+                }, 
             headers={"Authorization": f"Bearer {host_token}"}
         )
 
@@ -171,7 +173,7 @@ def test_play_set_cards_different_names(client: TestClient, full_game_in_db: Gam
     )
     
     assert response.status_code == 400
-    assert response.json()["detail"] == "The cards have to be all the same"
+    assert response.json()["detail"] == "The cards must all have the same name or be Harley Quin Wildcards"
 
 def test_play_set_invalid_count(client: TestClient, full_game_in_db: Game, db_session: Session):
     """Verifica el fallo si la cantidad de cartas es incorrecta para el nombre (ej. 2 Miss Marple)."""
@@ -241,6 +243,7 @@ def setup_player_set(
     count: int
 ) -> list[int]:
     """Crea y asigna un conjunto de cartas en la ubicación 'SET' para un jugador."""
+
     card_ids = []
     for i in range(count):
         new_card = Card(
@@ -258,7 +261,6 @@ def setup_player_set(
     db.commit()
     return card_ids
 
-
 # ==============================================================================
 #  TESTS PARA ROBAR SET (STEAL_SET)
 # ==============================================================================
@@ -268,6 +270,17 @@ def test_steal_set_success(client: TestClient, full_game_in_db: Game, db_session
     game_id = full_game_in_db.id
     thief = next((p for p in full_game_in_db.player if p.is_host), None)
     victim = next((p for p in full_game_in_db.player if not p.is_host), None)
+    
+    card_event = Card(
+            game_id=thief.game_id, 
+            player_id=thief.id, 
+            name="Another Victim", 
+            type="EVENT", 
+            ubication="HAND",
+            is_visible=False
+        )
+    db_session.add(card_event)
+    db_session.flush()
     
     # 1. Preparación: Es el turno del ladrón y la víctima tiene un set en la mesa.
     thief_token = jwt.encode({"sub": str(thief.id), "game_id": game_id}, SECRET_KEY, algorithm=ALGORITHM)
@@ -279,8 +292,11 @@ def test_steal_set_success(client: TestClient, full_game_in_db: Game, db_session
     
     # 2. ACT: El ladrón intenta robar el set.
     response = client.post(
-        "/card/steal-set", # Asegúrate que la ruta sea la correcta en tu router
-        json={"cards_id": stolen_card_ids},
+        "/card/event/steal-set", # Asegúrate que la ruta sea la correcta en tu router
+        json={
+            "card_event_id": card_event.id,
+            "cards_id": stolen_card_ids
+            },
         headers={"Authorization": f"Bearer {thief_token}"}
     )
     
@@ -303,6 +319,18 @@ def test_steal_set_from_yourself(client: TestClient, full_game_in_db: Game, db_s
     game_id = full_game_in_db.id
     player = next((p for p in full_game_in_db.player if p.is_host), None)
     
+    card_event = Card(
+            game_id=player.game_id, 
+            player_id=player.id, 
+            name="Another Victim", 
+            type="EVENT", 
+            ubication="HAND",
+            is_visible=False
+        )
+    
+    db_session.add(card_event)
+    db_session.flush()
+    
     player_token = jwt.encode({"sub": str(player.id), "game_id": game_id}, SECRET_KEY, algorithm=ALGORITHM)
     full_game_in_db.current_turn = player.id
     db_session.commit()
@@ -311,8 +339,11 @@ def test_steal_set_from_yourself(client: TestClient, full_game_in_db: Game, db_s
     own_set_ids = setup_player_set(db_session, player, CARD_NAME_3_COUNT, 3)
     
     response = client.post(
-        "/card/steal-set",
-        json={"cards_id": own_set_ids},
+        "/card/event/steal-set",
+        json={
+            "card_event_id": card_event.id,
+            "cards_id": own_set_ids
+            },
         headers={"Authorization": f"Bearer {player_token}"}
     )
     
@@ -326,6 +357,18 @@ def test_steal_set_cards_not_in_set(client: TestClient, full_game_in_db: Game, d
     thief = next((p for p in full_game_in_db.player if p.is_host), None)
     victim = next((p for p in full_game_in_db.player if not p.is_host), None)
     
+    card_event = Card(
+            game_id=thief.game_id, 
+            player_id=thief.id, 
+            name="Another Victim", 
+            type="EVENT", 
+            ubication="HAND",
+            is_visible=False
+        )
+    
+    db_session.add(card_event)
+    db_session.flush()
+       
     thief_token = jwt.encode({"sub": str(thief.id), "game_id": game_id}, SECRET_KEY, algorithm=ALGORITHM)
     full_game_in_db.current_turn = thief.id
     db_session.commit()
@@ -334,8 +377,11 @@ def test_steal_set_cards_not_in_set(client: TestClient, full_game_in_db: Game, d
     cards_in_hand_ids = setup_player_hand_for_set(db_session, victim, CARD_NAME_3_COUNT, 3)
     
     response = client.post(
-        "/card/steal-set",
-        json={"cards_id": cards_in_hand_ids},
+        "/card/event/steal-set",
+        json={
+            "card_event_id": card_event.id,
+            "cards_id": cards_in_hand_ids
+            },
         headers={"Authorization": f"Bearer {thief_token}"}
     )
     
@@ -357,13 +403,27 @@ def test_steal_set_from_multiple_players(client: TestClient, full_game_in_db: Ga
     # Cada víctima tiene su propio set
     victim1_set_ids = setup_player_set(db_session, victim1, CARD_NAME_3_COUNT, 1)
     victim2_set_ids = setup_player_set(db_session, victim2, CARD_NAME_2_COUNT, 1)
-    
+    card_event = Card(
+            game_id=thief.game_id, 
+            player_id=thief.id, 
+            name="Another Victim", 
+            type="EVENT", 
+            ubication="HAND",
+            is_visible=False
+    )
+    db_session.add(card_event)
+    db_session.flush()
+    db_session.commit()
+
     # Intentamos robar una carta de cada uno
     cards_to_steal = victim1_set_ids + victim2_set_ids
     
     response = client.post(
-        "/card/steal-set",
-        json={"cards_id": cards_to_steal},
+        "/card/event/steal-set",
+        json={
+            "card_event_id": card_event.id,
+            "cards_id": cards_to_steal
+            },
         headers={"Authorization": f"Bearer {thief_token}"}
     )
     

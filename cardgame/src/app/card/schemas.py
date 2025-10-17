@@ -39,7 +39,7 @@ class CardSchema(BaseModel):
     ubication: Ubication
     is_visible: bool
     game_id: int
-    player_id: int | None = None # Puede ser None si no tiene dueño
+    player_id: int | None = None
 
     model_config = ConfigDict(from_attributes=True) 
 
@@ -47,7 +47,8 @@ class SetResponse(BaseModel):
     Cards: List[CardSchema]
     
 class StealRequest(BaseModel):
-    cards_id: List[int] #ID de las cartas que componen al set
+    card_event_id: int 
+    cards_id: List[int] 
 
 class StolenResponse(BaseModel):
     stolen_cards: List[CardSchema]

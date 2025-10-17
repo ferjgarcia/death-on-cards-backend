@@ -165,7 +165,7 @@ async def play_set(
         logger.error(f"Error playing set: {e}")
         raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
     
-@card_router.post("/steal-set", response_model=StolenResponse)
+@card_router.post("/event/steal-set", response_model=StolenResponse)
 async def steal_set(
     steal_request: StealRequest,
     db: Session = Depends(get_db),
@@ -176,9 +176,10 @@ async def steal_set(
         player_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
         cards_id = steal_request.cards_id
+        card_event_id = steal_request.card_event_id
 
         card_service = CardService(db)
-        stolen_cards = card_service.steal_set(game_id, player_id, cards_id)
+        stolen_cards = card_service.steal_set(game_id, player_id, cards_id, card_event_id)
         
         player_service = PlayerService(db)
         player = player_service.get_info_player(player_id)
