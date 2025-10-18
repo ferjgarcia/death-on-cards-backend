@@ -24,7 +24,7 @@ class DiscardCardName(BaseModel):
 class DeckStateResponse(BaseModel):
     """
     Modelo de respuesta para el estado del mazo.
-    Muestra el conteo del mazo principal y las tres cartas superiores del descarte.
+    Muestra el conteo del mazo principal y las cinco cartas superiores del descarte.
     """
     deck_count: int
     top_discards: List[DiscardCardName]
@@ -56,4 +56,16 @@ class StolenResponse(BaseModel):
 class SetSchema:
     id: int
     name: str
+    
+class LookIntoAshesRequest(BaseModel):
+    """Solicitud para jugar la carta Look into the Ashes."""
+    card_event_id: int 
+
+class TopDiscardItem(BaseModel):
+    """Modelo para un elemento individual en la lista de descarte superior."""
+    name: str
+
+class TopDiscardsLastFiveResponse(BaseModel):
+    """Respuesta que retorna de manera privada las ultimas 5 cartas del mazo de descarte."""
+    top_discards: List[TopDiscardItem]
 

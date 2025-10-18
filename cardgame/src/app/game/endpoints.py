@@ -30,9 +30,11 @@ async def get_deck_and_discard_piles(
 
         # 2. Llamar al servicio
         service = CardService(db)
-        deck_state = service.get_deck_and_discard_piles(game_id)
-        
-        return deck_state
+                
+        return {
+        "deck_count": service.get_deck_count(game_id)["deck_count"],
+        "top_discards": service.get_top_discard(game_id)["top_discards"]
+    }
         
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token")

@@ -13,7 +13,7 @@ from app.card.models import Card
 import logging
 from typing import List
 from app.game.models import Game
-from app.card.schemas import CardOut, DiscardCardRequest, SetRequest, StealRequest, SetResponse, StolenResponse
+from app.card.schemas import CardOut, DiscardCardRequest, SetRequest, StealRequest, SetResponse, StolenResponse, LookIntoAshesRequest, TopDiscardsLastFiveResponse 
 from app.game.services import GameService
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -197,3 +197,31 @@ async def steal_set(
     except Exception as e:
         logger.error(f"Error playing set: {e}")
         raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+
+@card_router.post("/event/look-into-ashes", response_model=TopDiscardsLastFiveResponse)
+async def look_into_ashes_endpoint(
+    ashes_request: LookIntoAshesRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme)
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+        
+        card_service = CardService(db)
+        top_discards = card_service.look_into_the_ashes_event(
+            game_id, 
+            player_id, 
+            ashes_request.card_event_id
+        )
+        
+        return top_discards
+    
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+    except Exception as e:
+        logger.error(f"Error playing Look into the Ashes: {e}")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Internal error: {str(e)}")
