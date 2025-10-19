@@ -9,6 +9,41 @@ from jose import jwt, JWTError
 from unittest.mock import AsyncMock, patch, MagicMock
 from fastapi import status
 
+CARD_NAME_3_COUNT = "Miss Marple"
+CARD_NAME_2_COUNT = "Tommy Beresford"
+INVALID_CARD_NAME = "Invalid Card"
+CARD_ANOTHER_VICTIM = "Another Victim"
+
+def setup_player_hand_for_set(
+    db: Session, 
+    player: Player, 
+    card_name: str, 
+    count: int, 
+    clear_hand: bool = True # ⭐️ NUEVO PARÁMETRO
+) -> list[int]:
+    """Crea y asigna las cartas necesarias para que el jugador pueda jugar un conjunto."""
+    card_ids = []
+    
+    # ⭐️ LÓGICA DE BORRADO CONDICIONAL
+    if clear_hand:
+        db.query(Card).filter(Card.player_id == player.id, Card.ubication == "HAND").delete()
+    # Crear las cartas con el nombre y ubicación correctos
+    for i in range(count):
+        new_card = Card(
+            game_id=player.game_id, 
+            player_id=player.id, 
+            name=card_name, 
+            type="DETECTIVE", 
+            ubication="HAND",
+            is_visible=False
+        )
+        db.add(new_card)
+        db.flush() 
+        card_ids.append(new_card.id)
+
+    db.commit()
+    return card_ids
+
 # --- UTILIDAD: Crear un set de cartas "bajado" por un jugador ---
 def setup_player_set(
     db: Session, 
