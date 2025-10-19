@@ -329,12 +329,12 @@ async def test_get_deck_and_discard_piles_success():
     
     # Simular los resultados individuales de cada nueva función de servicio
     expected_count_result = {"deck_count": 42}
-    expected_discards_result = {"top_discards": [{"name": "x1"}]}
+    expected_discards_result = {"last_discard": [{"name": "x1"}]}
     
     # La respuesta final esperada es la composición de ambos resultados
     expected_response = {
         "deck_count": expected_count_result["deck_count"],
-        "top_discards": expected_discards_result["top_discards"]
+        "top_discards": expected_discards_result["last_discard"]
     }
 
     with patch("app.game.endpoints.jwt.decode", return_value={"game_id": 1}), \
