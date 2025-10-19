@@ -236,22 +236,31 @@ def test_discard_card_internal_exception(client: TestClient, full_game_in_db: Ga
     assert response.status_code == 500
     assert response.json()["detail"].startswith("Internal error: Database connection failed")
 
+# --- CORRECCIÓN 1: Falla de Servicio Deck State ---
 @pytest.mark.asyncio
 async def test_get_deck_and_discard_piles_service_error():
+    """
+    ❌ Verifica que si una de las funciones de servicio falla (get_deck_count), 
+    el endpoint captura el error y devuelve un 500. (Alineado con refactorización)
+    """
     fake_db = MagicMock()
     fake_token = "fake.token"
 
     with patch("app.game.endpoints.jwt.decode", return_value={"game_id": 99}), \
          patch("app.game.endpoints.CardService") as MockCardService:
         mock_service = MockCardService.return_value
-        mock_service.get_deck_and_discard_piles.side_effect = Exception("DB error")
+        
+        # Simular que la primera llamada de servicio (get_deck_count) lanza una excepción
+        mock_service.get_deck_count.side_effect = Exception("DB error")
+        mock_service.get_top_discard.return_value = {"top_discards": []} # Mockear el otro servicio
 
         with pytest.raises(HTTPException) as exc:
             await get_deck_and_discard_piles(fake_db, fake_token)
-        assert exc.value.status_code == 500
-        assert "Error retrieving deck state" in exc.value.detail
+            
+        assert exc.value.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+        assert "Error retrieving deck state: DB error" in exc.value.detail
 
-
+# El siguiente test test_start_game_deck_creation_fails se mantiene sin cambios.
 @pytest.mark.asyncio
 async def test_start_game_deck_creation_fails():
     fake_db = MagicMock()
@@ -279,7 +288,7 @@ async def test_start_game_deck_creation_fails():
         assert exc.value.status_code == 500
         assert "Error creating and dealing cards" in exc.value.detail
 
-
+# El siguiente test test_start_game_secret_roles_fail se mantiene sin cambios.
 @pytest.mark.asyncio
 async def test_start_game_secret_roles_fail():
     fake_db = MagicMock()
@@ -308,27 +317,43 @@ async def test_start_game_secret_roles_fail():
         assert exc.value.status_code == 500
         assert "Error assigning and dealing secret role cards" in exc.value.detail
 
+# --- CORRECCIÓN 2: Caso de Éxito Deck State ---
 @pytest.mark.asyncio
 async def test_get_deck_and_discard_piles_success():
     """
-    ✅ Caso exitoso: token válido, servicio responde correctamente.
-    Cubre la línea del `return deck_state`.
+    ✅ Caso exitoso: token válido. Simula las dos llamadas de servicio separadas 
+    (get_deck_count y get_top_discard) y verifica que la respuesta se componga correctamente.
     """
     fake_db = MagicMock()
     fake_token = "valid.token"
-    expected_state = {"deck": ["c1", "c2"], "discard_pile": ["x1"]}
+    
+    # Simular los resultados individuales de cada nueva función de servicio
+    expected_count_result = {"deck_count": 42}
+    expected_discards_result = {"top_discards": [{"name": "x1"}]}
+    
+    # La respuesta final esperada es la composición de ambos resultados
+    expected_response = {
+        "deck_count": expected_count_result["deck_count"],
+        "top_discards": expected_discards_result["top_discards"]
+    }
 
     with patch("app.game.endpoints.jwt.decode", return_value={"game_id": 1}), \
          patch("app.game.endpoints.CardService") as MockCardService:
         mock_service = MockCardService.return_value
-        mock_service.get_deck_and_discard_piles.return_value = expected_state
+        
+        # Simular los valores de retorno para las dos nuevas funciones
+        mock_service.get_deck_count.return_value = expected_count_result
+        mock_service.get_top_discard.return_value = expected_discards_result
 
         result = await get_deck_and_discard_piles(fake_db, fake_token)
+        
+        # ASSERT: Verificar que las dos nuevas funciones fueron llamadas correctamente
+        mock_service.get_deck_count.assert_called_once_with(1)
+        mock_service.get_top_discard.assert_called_once_with(1)
 
-        mock_service.get_deck_and_discard_piles.assert_called_once_with(1)
-        assert result == expected_state
+        assert result == expected_response
 
-
+# El siguiente test test_get_deck_and_discard_piles_invalid_token se mantiene sin cambios.
 @pytest.mark.asyncio
 async def test_get_deck_and_discard_piles_invalid_token():
 
@@ -342,20 +367,26 @@ async def test_get_deck_and_discard_piles_invalid_token():
         assert exc.value.status_code == 401
         assert exc.value.detail == "Invalid token"
 
-
+# --- CORRECCIÓN 3: Error Interno Deck State ---
 @pytest.mark.asyncio
 async def test_get_deck_and_discard_piles_internal_error():
-
+    """
+    ❌ Verifica que si la segunda función de servicio falla (get_top_discard),
+    el endpoint captura el error y devuelve un 500. (Alineado con refactorización)
+    """
     fake_db = MagicMock()
     fake_token = "valid.token"
 
     with patch("app.game.endpoints.jwt.decode", return_value={"game_id": 42}), \
          patch("app.game.endpoints.CardService") as MockCardService:
         mock_service = MockCardService.return_value
-        mock_service.get_deck_and_discard_piles.side_effect = Exception("DB crash")
+        
+        # Simular que la segunda llamada de servicio (get_top_discard) lanza una excepción
+        mock_service.get_deck_count.return_value = {"deck_count": 50}
+        mock_service.get_top_discard.side_effect = Exception("DB crash")
 
         with pytest.raises(HTTPException) as exc:
             await get_deck_and_discard_piles(fake_db, fake_token)
 
-        assert exc.value.status_code == 500
+        assert exc.value.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
         assert "Error retrieving deck state: DB crash" in exc.value.detail

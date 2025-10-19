@@ -32,65 +32,90 @@ def test_create_deck_creates_cards_and_assigns_to_players(db_session, full_game_
     deck_cards = [c for c in cards if c.ubication == "DECK"]
     assert len(deck_cards) > 0, "El mazo no tiene cartas restantes"
 
-def test_get_deck_and_discard_handling(db_session, full_game_in_db: Game):
+def test_get_deck_and_discard_handling(db_session, full_game_in_db):
     """
-    Verifica que el servicio devuelva correctamente el mazo (DECK) y el descarte (DISCARD),
-    validando el estado inicial (DISCARD vacío) y un estado posterior con descarte.
+    Verifica que los servicios devuelvan correctamente el conteo del mazo (DECK)
+    y la lista de descarte (DISCARD), validando el estado inicial y el estado posterior 
+    al descarte realizado con el método 'discard_card'.
     """
     card_service = CardService(db=db_session)
     game_id = full_game_in_db.id
     
-    # Necesitamos ejecutar la creación y reparto para inicializar los mazos
+    # Asegurarse de que los mazos estén inicializados y las cartas repartidas
     card_service.create_deck_and_deal(game_id)
 
     # --- Escenario 1: Estado Inicial (Descarte vacío) ---
-    result_initial = card_service.get_deck_and_discard_piles(game_id)
+    result_initial_deck = card_service.get_deck_count(game_id)
+    result_initial_discard = card_service.get_top_discard(game_id)
     
-    # CORREGIDO: Usar las claves que devuelve el servicio: 'deck_count' y 'top_discards'
-    initial_deck_count = result_initial.get('deck_count', 0)
-    initial_discard_list = result_initial.get('top_discards', [])
+    initial_deck_count = result_initial_deck.get('deck_count', 0)
+    initial_discard_list = result_initial_discard.get('top_discards', [])
 
     # Aserción 1.1: El mazo regular debe contener cartas.
     assert initial_deck_count > 0, "El mazo regular (DECK) no debe estar vacío."
     
-    # Aserción 1.2: La pila de descarte DEBE estar vacía.
+    # Aserción 1.2: La pila de descarte DEBE estar vacía al inicio.
     assert len(initial_discard_list) == 0, "La pila de descarte (top_discards) debe estar vacía al inicio."
     
     # --- Escenario 2: Estado con cartas en Descarte ---
 
-    # Simular el descarte: Mover una carta de 'HAND' a 'DISCARD' en la DB
+    # 1. Encontrar una carta en la mano y obtener su player_id
     card_to_discard = db_session.query(Card).filter(
-        Card.game_id == game_id, 
+        Card.game_id == game_id,
         Card.ubication == "HAND"
     ).first()
-
-    if card_to_discard:
-        # Usamos el conteo inicial correcto
-        original_deck_size = initial_deck_count 
-        
-        # Guardamos el nombre para verificar la carta descartada
-        discarded_card_name = card_to_discard.name
-        
-        card_to_discard.ubication = "DISCARD"
-        db_session.add(card_to_discard)
-        db_session.commit()
-    else:
-        pytest.fail("Fallo en setup: No se encontró carta en 'HAND' para simular descarte.")
-
-    # 2.3 Recuperar los mazos de nuevo
-    result_discarded = card_service.get_deck_and_discard_piles(game_id)
     
-    updated_deck_count = result_discarded.get('deck_count', 0)
-    updated_discard_list = result_discarded.get('top_discards', [])
+    if card_to_discard and hasattr(card_to_discard, 'player_id') and card_to_discard.player_id:
+        original_deck_size = initial_deck_count
+        discarded_card_name = card_to_discard.name
+        player_id_to_use = card_to_discard.player_id
+        
+        # --- FIX: Establecer el turno actual del juego ---
+        # El test falla porque el servicio verifica que 'game.current_turn' == 'player_id'.
+        full_game_in_db.current_turn = player_id_to_use
+        db_session.add(full_game_in_db)
+        db_session.commit()
+        
+        # 3. USAR EL SERVICIO REAL PARA DESCARTAR LA CARTA
+        card_service.discard_card(game_id, player_id_to_use, [card_to_discard.id])
+        
+    else:
+        pytest.fail("Fallo en setup: No se encontró carta en 'HAND' con player_id para simular descarte con el servicio.")
+        
+    # 4. Recuperar el estado de los mazos después del descarte
+    result_updated_deck = card_service.get_deck_count(game_id)
+    result_updated_discard = card_service.get_top_discard(game_id)
+
+    updated_deck_count = result_updated_deck.get('deck_count', 0)
+    # ¡AJUSTE CRÍTICO AQUÍ! Cambiar 'top_discards' por 'last_discard' 
+    # para que coincida con la respuesta de get_top_discard.
+    updated_discard_list = result_updated_discard.get('last_discard', []) 
+
+    # Aserción 2.1: El tamaño del mazo regular (DECK) no debe cambiar.
+    assert updated_deck_count == original_deck_size, "El mazo regular no debe cambiar de tamaño."
+
+    # Aserción 2.2: La pila de descarte (DISCARD) debe contener ahora 1 carta.
+    assert len(updated_discard_list) == 1, "La pila de descarte debe contener 1 carta."
+    
+    # Aserción 2.3: Verificamos el contenido de la carta descartada
+    assert updated_discard_list[0].get('name') == discarded_card_name, "El nombre de la carta descartada debe coincidir."
+        
+    # 4. Recuperar el estado de los mazos después del descarte
+    result_updated_deck = card_service.get_deck_count(game_id)
+    result_updated_discard = card_service.get_top_discard(game_id)
+    
+    updated_deck_count = result_updated_deck.get('deck_count', 0)
+    updated_discard_list = result_updated_discard.get('last_discard', [])
     
     # Aserción 2.1: El tamaño del mazo regular (DECK) no debe cambiar.
     assert updated_deck_count == original_deck_size, "El mazo regular no debe cambiar de tamaño."
     
     # Aserción 2.2: La pila de descarte (DISCARD) debe contener ahora 1 carta.
     assert len(updated_discard_list) == 1, "La pila de descarte debe contener 1 carta."
+    
     # Aserción 2.3: Verificamos el contenido de la carta descartada
     assert updated_discard_list[0].get('name') == discarded_card_name, "El nombre de la carta descartada debe coincidir."
-
+    
 def test_decks_are_independent_between_games(db_session):
     """Verifica que cada partida tiene su propio mazo y no se comparten cartas."""
     from datetime import date

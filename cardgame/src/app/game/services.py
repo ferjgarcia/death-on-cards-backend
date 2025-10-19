@@ -119,7 +119,7 @@ class GameService:
                         "name": player.name,
                         "is_host": player.is_host,
                         "avatar_id": player.avatar_id,
-                        "set": [SetSchema.model_validate(card) for card in player.cards if card.ubication == "SET"]
+                        "set": [SetSchema.model_validate({"id": card.id, "name": card.name}) for card in player.cards if card.ubication == "SET"]
                     }
                     for player in players
                 ]
@@ -127,10 +127,11 @@ class GameService:
         actor_secret_cards = [c for c in player.cards if c.ubication == "SECRET"]
     
         card_service = CardService(self.db)
-        deck_state = card_service.get_deck_and_discard_piles(game.id)
-        deck_count = deck_state.get("deck_count")
-        discard_pile = deck_state.get("top_discards", []) or []
-        top_discard_card = discard_pile[-1] if discard_pile else None
+        deck_count_data = card_service.get_deck_count(game.id)
+        deck_count = deck_count_data.get("deck_count")
+        top_discard_data = card_service.get_top_discard(game.id)
+        discard_pile = top_discard_data.get("last_discard", []) or []
+        top_discard_card = discard_pile[0] if discard_pile else None
         
         return {
             "num_players": len(game.player),

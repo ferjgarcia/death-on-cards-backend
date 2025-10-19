@@ -198,7 +198,7 @@ async def steal_set(
         logger.error(f"Error playing set: {e}")
         raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
 
-@card_router.post("/event/look-into-ashes", response_model=TopDiscardsLastFiveResponse)
+@card_router.post("/event/last-five-discard", response_model=TopDiscardsLastFiveResponse)
 async def look_into_ashes_endpoint(
     ashes_request: LookIntoAshesRequest,
     db: Session = Depends(get_db),

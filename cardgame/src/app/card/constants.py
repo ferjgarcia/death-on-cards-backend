@@ -32,8 +32,8 @@ MASTER_CARD_SPECS = [
 ]
 VALID_PLAY = [
     ({"name": "Miss Marple"}, 3),
-    ({"name": "Parker Pyne"}, 3),
-    ({"name": "Lady Eileen 'Bundle' Brent"}, 3),
+    ({"name": "Parker Pyne"}, 2),
+    ({"name": "Lady Eileen 'Bundle' Brent"}, 2),
     ({"name": "Hercule Poirot"}, 3),
     ({"name": "Tommy Beresford"}, 2),
     ({"name": "Tuppence Beresford"}, 2),

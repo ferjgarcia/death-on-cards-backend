@@ -590,7 +590,7 @@ class CardService:
 
         beresford_brothers_set = [c for c in selected_cards if c.name == "Tuppence Beresford" or c.name == "Tommy Beresford" or c.name == "Harley Quin Wildcard"]
         
-        if beresford_brothers_set != 2 and len(selected_cards) == 2:
+        if len(beresford_brothers_set) != 2 and len(selected_cards) == 2:
             raise HTTPException(status_code=400, detail="The Beresford set need Tuppence x2, Tommy x2, both of them or one of them and a Wildcard")
 
         for c in selected_cards:
