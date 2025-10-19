@@ -11,6 +11,7 @@ from app.models.db import get_db
 
 # --- Test Setup: Mock Database and Dependencies ---
 
+
 @pytest.fixture
 def mock_db_session():
     """
@@ -34,6 +35,7 @@ def setup_dependency_override(mock_db_session):
     """
     Override DB dependency with a mock session.
     """
+
     def override_get_db():
         try:
             yield mock_db_session
@@ -49,6 +51,7 @@ client = TestClient(app)
 
 
 # --- Test Cases ---
+
 
 def test_service_create_game_success(mock_db_session: Session):
     """
@@ -75,8 +78,7 @@ def test_endpoint_create_game_success(mock_db_session: Session):
     mock_db_session.reset_mock()
 
     response = client.post(
-        "/games",
-        json={"name": "SimpleTestAPI", "max_players": 3}
+        "/games", json={"name": "SimpleTestAPI", "max_players": 3}
     )
 
     assert response.status_code == 201
@@ -87,7 +89,8 @@ def test_endpoint_create_game_success(mock_db_session: Session):
 
 def test_endpoint_create_game_server_error(mock_db_session: Session):
     """
-    Tests the /games endpoint for a 500 server error when the DB operation fails.
+    Tests the /games endpoint for a 500 server error when the DB operation
+    fails.
     (Cubre las líneas 52-53 en src/app/game/endpoints.py)
     """
     # save the side effect original
@@ -97,15 +100,14 @@ def test_endpoint_create_game_server_error(mock_db_session: Session):
     mock_db_session.commit.side_effect = Exception("Simulated DB failure")
 
     response = client.post(
-        "/games",
-        json={"name": "ServerErrorTest", "max_players": 2}
+        "/games", json={"name": "ServerErrorTest", "max_players": 2}
     )
 
     # endpoint return HTTP 500
     assert response.status_code == 500
 
     data = response.json()
-    
+
     assert data["detail"] == "Error creating game"
 
     # Restaura el side effect original para no afectar otros tests
@@ -114,11 +116,11 @@ def test_endpoint_create_game_server_error(mock_db_session: Session):
 
 def test_endpoint_create_game_pydantic_error_422():
     """
-    Tests the /games endpoint for Pydantic validation error (422) on invalid max_players.
+    Tests the /games endpoint for Pydantic validation error (422) on invalid
+    max_players.
     """
     response = client.post(
-        "/games",
-        json={"name": "InvalidRange", "max_players": 7}
+        "/games", json={"name": "InvalidRange", "max_players": 7}
     )
 
     assert response.status_code == 422
@@ -126,7 +128,8 @@ def test_endpoint_create_game_pydantic_error_422():
     data = response.json()
     assert "detail" in data
     error_found = any(
-        error.get("loc") == ["body", "max_players"]
-        for error in data["detail"]
+        error.get("loc") == ["body", "max_players"] for error in data["detail"]
     )
-    assert error_found, "Validation error for 'maxplayer' not found in response details"
+    assert (
+        error_found
+    ), "Validation error for 'maxplayer' not found in response details"

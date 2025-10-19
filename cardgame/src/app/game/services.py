@@ -181,6 +181,9 @@ class GameService:
         return game
 
     def end_turn(self, game_id: int, player_id: int):
+        """
+        Finalizes the current player's turn and passes it to the next player in the game, proceeding cyclically based on ascending player ID.
+        """
         
         game = self.db.query(Game).filter(Game.id == game_id).first()
         if not game:
