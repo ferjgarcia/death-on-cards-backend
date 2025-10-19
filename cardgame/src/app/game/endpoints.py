@@ -33,7 +33,7 @@ async def get_deck_and_discard_piles(
                 
         return {
         "deck_count": service.get_deck_count(game_id)["deck_count"],
-        "top_discards": service.get_top_discard(game_id)["top_discards"]
+        "top_discards": service.get_top_discard(game_id)["last_discard"]
     }
         
     except JWTError:
