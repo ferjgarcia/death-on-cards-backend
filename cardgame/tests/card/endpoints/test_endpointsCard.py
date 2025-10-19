@@ -371,7 +371,7 @@ async def test_get_deck_and_discard_piles_invalid_token():
 @pytest.mark.asyncio
 async def test_get_deck_and_discard_piles_internal_error():
     """
-    ❌ Verifica que si la segunda función de servicio falla (get_top_discard),
+    Verifica que si la segunda función de servicio falla (get_top_discard),
     el endpoint captura el error y devuelve un 500. (Alineado con refactorización)
     """
     fake_db = MagicMock()
@@ -390,3 +390,146 @@ async def test_get_deck_and_discard_piles_internal_error():
 
         assert exc.value.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
         assert "Error retrieving deck state: DB crash" in exc.value.detail
+        
+@pytest.mark.parametrize("event_id", [1, 999]) # Prueba con diferentes IDs de evento si es necesario
+def test_look_into_ashes_endpoint_success(client: TestClient, monkeypatch, event_id: int):
+    """
+    Verifica el caso de éxito para el endpoint look_into_ashes_endpoint.
+    Asegura que la respuesta filtrada por Pydantic coincida con el esquema esperado.
+    """
+    fake_player_id = 1
+    fake_game_id = 42
+    fake_token = "valid.token"
+    
+    # 1. Respuesta simulada COMPLETA del servicio (Lo que el servicio CardService retorna)
+    mock_service_response = {
+        "top_discards": [
+            {"card_id": 101, "name": "Card A", "type": "ACTION", "is_infected": False},
+            {"card_id": 102, "name": "Card B", "type": "PANIC", "is_infected": True},
+        ]
+    }
+    
+    # 2. Respuesta ESPERADA del endpoint (Lo que el response_model de FastAPI deja pasar)
+    # Basado en tu error, el esquema solo expone el campo 'name' dentro de top_discards.
+    expected_endpoint_response = {
+        "top_discards": [
+            {"name": "Card A"},
+            {"name": "Card B"},
+        ]
+    }
+    
+    # 3. Mockear la decodificación JWT
+    monkeypatch.setattr(
+        "jose.jwt.decode",
+        lambda *args, **kwargs: {"sub": str(fake_player_id), "game_id": fake_game_id}
+    )
+    
+    # 4. Mockear el servicio CardService
+    with patch("app.card.endpoints.CardService") as MockCardService:
+        mock_service = MockCardService.return_value
+        # El servicio mock retorna la respuesta completa
+        mock_service.look_into_the_ashes_event.return_value = mock_service_response
+        
+        # ACT
+        response = client.post(
+            "/card/event/last-five-discard",
+            json={"card_event_id": event_id},
+            headers={"Authorization": f"Bearer {fake_token}"}
+        )
+        
+        # ASSERT
+        assert response.status_code == 200
+        # Se compara con la respuesta filtrada
+        assert response.json() == expected_endpoint_response
+
+def test_look_into_ashes_endpoint_jwt_error(client: TestClient, monkeypatch):
+    """
+    Verifica que se maneje correctamente el JWTError (token inválido).
+    (Cubre el except JWTError).
+    """
+    # 1. Mockear la decodificación JWT para que lance JWTError
+    def mock_decode_jwt_error(*args, **kwargs):
+        raise JWTError("Invalid signature")
+    
+    monkeypatch.setattr("jose.jwt.decode", mock_decode_jwt_error)
+    
+    # ACT
+    response = client.post(
+        "/card/event/last-five-discard",
+        json={"card_event_id": 123},
+        headers={"Authorization": "Bearer badtoken"}
+    )
+    
+    # ASSERT
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid token"
+
+def test_look_into_ashes_endpoint_http_exception(client: TestClient, monkeypatch):
+    """
+    Verifica que se propague una HTTPException levantada por el servicio.
+    (Cubre el except HTTPException as e: raise e).
+    """
+    fake_player_id = 1
+    fake_game_id = 42
+    fake_token = "valid.token"
+
+    # 1. Mockear la decodificación JWT
+    monkeypatch.setattr(
+        "jose.jwt.decode", 
+        lambda *args, **kwargs: {"sub": str(fake_player_id), "game_id": fake_game_id}
+    )
+
+    # 2. Mockear el servicio para que lance una HTTPException
+    with patch("app.card.endpoints.CardService") as MockCardService:
+        mock_service = MockCardService.return_value
+        # Simular que el jugador no puede usar la carta de evento
+        mock_service.look_into_the_ashes_event.side_effect = HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, 
+            detail="Player cannot play this event now"
+        )
+
+        # ACT
+        response = client.post(
+            "/card/event/last-five-discard",
+            json={"card_event_id": 123},
+            headers={"Authorization": f"Bearer {fake_token}"}
+        )
+        
+        # ASSERT
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Player cannot play this event now"
+
+def test_look_into_ashes_endpoint_internal_error(client: TestClient, monkeypatch):
+    """
+    Verifica que se maneje cualquier otra excepción como un error 500.
+    (Cubre el except Exception as e).
+    """
+    fake_player_id = 1
+    fake_game_id = 42
+    fake_token = "valid.token"
+    error_message = "Database connection suddenly failed"
+
+    # 1. Mockear la decodificación JWT
+    monkeypatch.setattr(
+        "jose.jwt.decode", 
+        lambda *args, **kwargs: {"sub": str(fake_player_id), "game_id": fake_game_id}
+    )
+
+    # 2. Mockear el servicio para que lance una excepción genérica
+    with patch("app.card.endpoints.CardService") as MockCardService:
+        mock_service = MockCardService.return_value
+        mock_service.look_into_the_ashes_event.side_effect = Exception(error_message)
+
+        # ACT
+        response = client.post(
+            "/card/event/last-five-discard",
+            json={"card_event_id": 123},
+            headers={"Authorization": f"Bearer {fake_token}"}
+        )
+        
+        # ASSERT
+        assert response.status_code == 500
+        # El detalle debe incluir el mensaje de error interno
+        assert response.json()["detail"] == f"Internal error: {error_message}"
+       
+

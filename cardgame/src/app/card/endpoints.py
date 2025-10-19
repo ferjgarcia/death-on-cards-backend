@@ -223,5 +223,5 @@ async def look_into_ashes_endpoint(
     except JWTError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
     except Exception as e:
-        logger.error(f"Error playing Look into the Ashes: {e}")
+        logger.error(f"Error playing Look into the ashes: {e}")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Internal error: {str(e)}")

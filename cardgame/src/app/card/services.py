@@ -90,8 +90,8 @@ class CardService:
         if not card_event:
             raise HTTPException(status_code=404, detail="Event card not found")
             
-        if card_event.name != "Look into the Ashes":
-            raise HTTPException(status_code=400, detail="The provided card ID is not 'Look into the Ashes'")
+        if card_event.name != "Look into the ashes":
+            raise HTTPException(status_code=400, detail="The provided card ID is not 'Look into the ashes'")
             
         if card_event.ubication != "HAND":
             raise HTTPException(status_code=400, detail="You can only play event cards from your hand.")
