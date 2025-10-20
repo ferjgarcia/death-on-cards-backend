@@ -1,4 +1,4 @@
-#aca hay 61 cartas en total y luego se agrega 1 mas q es la del final del mazo
+# There 61 cards in total and 1 more that is Murderer escapes!
 MASTER_CARD_SPECS = [
     ({"name": "Not so fast...", "type": "INSTANT", "ubication": "DECK"}, 10),
     ({"name": "Harley Quin Wildcard", "type": "DETECTIVE"}, 4),
@@ -20,15 +20,13 @@ MASTER_CARD_SPECS = [
     ({"name": "Card trade", "type": "EVENT"}, 3),
     ({"name": "And then there was one more...", "type": "EVENT"}, 2),
     ({"name": "Early train to paddington", "type": "EVENT"}, 2),
-    ({"name": "Cards off the table", "type": "EVENT"}, 1)
+    ({"name": "Cards off the table", "type": "EVENT"}, 1),
     # name="Murderer escapes!",
     # ({"name": "Murderer escapes!", "type": "EVENT"}, 1)
-    
-    # Estas no estan en el mazo por q son secretos
+    # Those cards there isn't in the deck, because are secrets
     # {"name": "S", "type": CardType.SECRET}
     # {"name": "YOU'RE THE MURDERER!!", "type": CardType.SECRET}
     # {"name": "YOU'RE THE ACCOMPLICE!", "type": CardType.SECRET}
-
 ]
 VALID_PLAY = [
     ({"name": "Miss Marple"}, 3),
@@ -38,10 +36,18 @@ VALID_PLAY = [
     ({"name": "Tommy Beresford"}, 2),
     ({"name": "Tuppence Beresford"}, 2),
     ({"name": "Harley Quin Wildcard"}, 4),
-    ({"name": "Mr Satterthwaite"}, 2)
+    ({"name": "Mr Satterthwaite"}, 2),
 ]
 
 WILDCARD = [
     ({"name": "Harley Quin Wildcard"}, 4),
-    ({"name": "Adriane OLiver"}, 3)
+    ({"name": "Adriane OLiver"}, 3),
+]
+
+VALID_COMBINATIONS = [
+    {"Tuppence Beresford", "Tuppence Beresford"},
+    {"Tommy Beresford", "Tommy Beresford"},
+    {"Tuppence Beresford", "Tommy Beresford"},
+    {"Tuppence Beresford", "Harley Quin Wildcard"},
+    {"Tommy Beresford", "Harley Quin Wildcard"},
 ]

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from enum import Enum
 
+
 class CardType(str, Enum):
     DETECTIVE = "DETECTIVE"
     EVENT = "EVENT"
@@ -11,12 +12,14 @@ class CardType(str, Enum):
     INSTANT = "INSTANT"
     FINAL_CARD = "FINAL CARD"
 
+
 class Ubication(str, Enum):
     DECK = "DECK"
     SECRET = "SECRET"
     DISCARD = "DISCARD"
     HAND = "HAND"
     SET = "SET"
+
 
 @dataclass
 class CardDTO:
