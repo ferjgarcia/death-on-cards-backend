@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from datetime import datetime, timedelta, timezone
 from jose import jwt
+from datetime import timedelta
 
 from settings import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
 
@@ -101,3 +102,32 @@ def test_create_player_notifies_existing_clients(client, game_in_db):
         
         # Verify that the game state now includes 2 players
         assert len(notification["game_state"]["players"]) == 2
+
+def test_websocket_missing_fields_token():
+    # Token que decodifica pero no tiene game_id
+    incomplete_payload_token = jwt.encode({"sub": "player1"}, SECRET_KEY, algorithm=ALGORITHM)
+    
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(f"/ws/{incomplete_payload_token}"):
+            pass
+
+def test_websocket_disconnect_calls_manager(game_in_db):
+    """
+    Test que cubre la desconexión de un WebSocket sin depender de /player/ endpoint.
+    """
+    # --- 1. Crear un token "fake" válido ---
+    token = create_test_token(
+        player_id="Temp",       
+        game_id=game_in_db.id, 
+        expires_delta=timedelta(minutes=5)
+    )
+
+    with client.websocket_connect(f"/ws/{token}") as websocket:
+        websocket.close()
+
+def test_websocket_broadcast_message(game_in_db):
+    token = create_test_token(player_id="Temp", game_id=game_in_db.id)
+    
+    with client.websocket_connect(f"/ws/{token}") as websocket:
+
+        websocket.send_json({"text": "HI EVERYBODY!!!"})

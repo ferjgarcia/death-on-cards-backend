@@ -7,6 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from app.models.db import Base, get_db
 from main import app
 from datetime import date
+from app.game.constants import AGATHA_BIRTHDAY
 
 # --- TEST DATABASE CONFIGURATION (unchanged) ---
 SQLALCHEMY_DATABASE_URL = "sqlite:///./test.db"
@@ -90,20 +91,19 @@ def full_game_in_db(db_session):
     from app.game.models import Game
     from app.player.models import Player
     from datetime import date
-    
-    db = TestingSessionLocal()
 
     new_game = Game(
         name=f"Partida Test",
         is_public=True,
         status="CREATED",
-        max_players=3
+        max_players=3,
+        current_turn=None
     )
     
     player1 = Player(
         name="John Doe",
         avatar_id=1,
-        birthday=date.today(),
+        birthday=AGATHA_BIRTHDAY,
         rol="DETECTIVE",
         is_host=True,
     )
@@ -124,11 +124,10 @@ def full_game_in_db(db_session):
         is_host=False,
     )
     new_game.player = [player1, player2, player3]
-    db.add(new_game)
-    db.commit()
-    db.refresh(new_game)
+    db_session.add(new_game)
+    db_session.commit()
+    db_session.refresh(new_game)
     
-    db.close()
     
     return new_game
 
@@ -148,7 +147,8 @@ def in_progress_game_in_db(db_session):
         name=f"Partida Test",
         is_public=True,
         status="IN_PROGRESS",
-        max_players=4
+        max_players=4,
+        current_turn=1
     )
     
     player1 = Player(
@@ -173,3 +173,71 @@ def in_progress_game_in_db(db_session):
     db.refresh(new_game)
     
     return new_game
+
+@pytest.fixture
+def incomplete_game_in_db(db_session): 
+    """
+    prepares the state for the tests.
+    Creates a game directly in the test DB.
+    """
+    from app.game.models import Game
+
+    db = TestingSessionLocal()
+
+    new_game = Game(
+        name=f"Partida Test",
+        is_public=True,
+        status="CREATED",
+        max_players=2
+    )
+    
+    db.add(new_game)
+    db.commit()
+    db.refresh(new_game)
+    
+    db.close()
+    
+    return new_game
+
+# @pytest.fixture
+# def game_with_cards_in_hand(db_session):
+#     """
+#     Crea una partida en progreso, con 2 jugadores, y le da cartas al jugador 1.
+#     El turno actual es del jugador 1.
+#     """
+#     from app.game.models import Game
+#     from app.player.models import Player
+#     from app.card.models import Card # Asegúrate de importar tu modelo de Card
+#     from datetime import date
+
+#     # 1. Crear la partida y los jugadores
+#     game = Game(
+#         id=20,
+#         name="Partida con Cartas",
+#         status="IN_PROGRESS",
+#         max_players=4,
+#         current_turn=1 # Es el turno del primer jugador que se cree
+#     )
+    
+#     player1 = Player(name="Player One", avatar_id = 1, rol="DETECTIVE", is_host=True, birthday=date.today())
+#     player2 = Player(name="Player Two", avatar_id = 2, rol="MURDERER", is_host=False, birthday=date.today())
+#     game.player.extend([player1, player2])
+    
+#     # 2. Crear las cartas y asignarlas al jugador 1
+#     card1 = Card(name="Tommy Beresford", type="DETECTIVE", ubication="HAND", player=player1, is_visible=False, game_id=20)
+#     card2 = Card(name="Tommy Beresford", type="DETECTIVE", ubication="HAND", player=player1, is_visible=False, game_id=20)
+#     card3 = Card(name="Whisky", type="DETECTIVE", ubication="HAND", player=player1, is_visible=False, game_id=20)
+#     card4 = Card(name="Pistola", type="DETECTIVE", ubication="HAND", player=player2, is_visible=False, game_id=20) # Carta de otro jugador
+
+#     db_session.add(game)
+#     db_session.commit()
+    
+#     # Devolvemos los IDs para que el test los pueda usar
+#     return {
+#         "game_id": game.id,
+#         "player1_id": player1.id,
+#         "player2_id": player2.id,
+#         "detective1_id": card1.id,
+#         "detective2_id": card2.id,
+#         "whisky_id": card3.id
+#     }

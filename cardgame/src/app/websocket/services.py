@@ -3,6 +3,7 @@
 from jose import jwt
 from settings import SECRET_KEY, ALGORITHM
 
+
 class TokenService:
     """
     Service class for handling token operations.
