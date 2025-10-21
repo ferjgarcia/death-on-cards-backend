@@ -14,6 +14,7 @@ from app.game.constants import AGATHA_BIRTHDAY
 from app.websocket.manager import websocket_manager
 from app.player.schemas import PlayerStatus
 from app.card.services import CardService
+from app.card.schemas import SetSchema
 
 class GameService:
     """Handles business logic related to Game entities."""
@@ -111,15 +112,26 @@ class GameService:
         """
         Create a response dictionary containing the current game state without player token.
         """
-        players = [PlayerStatus.model_validate(p) for p in game.player]
+        players = [p for p in game.player]
+        players = [
+                    {
+                        "id": player.id,
+                        "name": player.name,
+                        "is_host": player.is_host,
+                        "avatar_id": player.avatar_id,
+                        "set": [SetSchema.model_validate({"id": card.id, "name": card.name}) for card in player.cards if card.ubication == "SET"]
+                    }
+                    for player in players
+                ]
         actor_hand_cards = [c for c in player.cards if c.ubication == "HAND"]
         actor_secret_cards = [c for c in player.cards if c.ubication == "SECRET"]
     
         card_service = CardService(self.db)
-        deck_state = card_service.get_deck_and_discard_piles(game.id)
-        deck_count = deck_state.get("deck_count")
-        discard_pile = deck_state.get("top_discards", []) or []
-        top_discard_card = discard_pile[-1] if discard_pile else None
+        deck_count_data = card_service.get_deck_count(game.id)
+        deck_count = deck_count_data.get("deck_count")
+        top_discard_data = card_service.get_top_discard(game.id)
+        discard_pile = top_discard_data.get("last_discard", []) or []
+        top_discard_card = discard_pile[0] if discard_pile else None
         
         return {
             "num_players": len(game.player),
@@ -131,7 +143,7 @@ class GameService:
             "actor_hand_cards": actor_hand_cards,
             "actor_secret_cards": actor_secret_cards,
             "top_discard_card": top_discard_card,
-            "deck_count": deck_count
+            "deck_count": deck_count,
         }
 
     def create_first_turn(self, game: Game) -> Game:
@@ -169,6 +181,9 @@ class GameService:
         return game
 
     def end_turn(self, game_id: int, player_id: int):
+        """
+        Finalizes the current player's turn and passes it to the next player in the game, proceeding cyclically based on ascending player ID.
+        """
         
         game = self.db.query(Game).filter(Game.id == game_id).first()
         if not game:

@@ -8,8 +8,8 @@ from app.models.db import Base
 from typing import List, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from app.player.models import Player  # Importa Player para las anotaciones de tipo
-    from app.card.models import Card      # Importa Card para las anotaciones de tipo
+    from app.player.models import Player
+    from app.card.models import Card
 
 
 class Game(Base):
@@ -27,12 +27,7 @@ class Game(Base):
     max_players: Mapped[int] = mapped_column(Integer)
     current_turn: Mapped[int] = mapped_column(Integer, nullable=True)
 
-    # RELACIÓN 1-A-MUCHOS con Player
     player: Mapped[List["Player"]] = relationship("Player", back_populates="game", cascade="all, delete-orphan") 
-    
-    # RELACIÓN 1-A-MUCHOS con Card (La Baraja)
-    # Cada juego tiene muchas cartas (instancias únicas), y la clave foránea está en Card.
-    # Usamos 'cards' en plural para indicar que es una colección.
     cards: Mapped[List["Card"]] = relationship("Card", back_populates="game", cascade="all, delete-orphan")
 
     __table_args__ = (

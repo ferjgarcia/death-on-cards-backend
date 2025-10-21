@@ -6,6 +6,7 @@ Este repositorio contiene la implementación del servicio backend desarrollado c
 - **api.py**: Archivo que define los endpoints principales de la API.
 - **settings.py**: Archivo de configuración para variables de entorno y ajustes globales.
 - **app/game/**: Módulo que maneja la lógica de creación de partidas (Modelos, Servicios, Endpoints y complementos).
+- **app/card/**: Módulo que maneja la lógica de las cartas y asignacion de roles (Modelos, Servicios, Endpoints y complementos).
 - **app/player/**: Módulo que manejará la lógica de unión y gestión de jugadores (Modelos, Servicios, Endpoints y complementos).
 - **app/models/**: Contiene la configuración de la base de datos (SQLAlchemy Base, Session).
 - **tests/**: Carpeta que contiene los tests unitarios y de integración.

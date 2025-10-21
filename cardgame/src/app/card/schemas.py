@@ -1,30 +1,87 @@
-# backend/cardgame/src/app/card
-
 """Card Schemas"""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from app.card.dtos import CardType, Ubication
 from typing import List
 
+
 class CardOut(BaseModel):
+    """Schema for card data exposed to the user (minimal information)."""
+
     id: int
     name: str
     type: CardType
     # ubication: Ubication
     # is_visible: bool
-    
+
+
 class DiscardCardRequest(BaseModel):
     cards_id: List[int]
-    
+
+
 class DiscardCardName(BaseModel):
-    """Modelo para representar solo el nombre de una carta descartada."""
+    """Model to represent only the name of a discarded card."""
+
     name: str
+
 
 class DeckStateResponse(BaseModel):
     """
-    Modelo de respuesta para el estado del mazo.
-    Muestra el conteo del mazo principal y las tres cartas superiores del descarte.
+    Response model for the deck state.
+    Shows the main deck count and the top discard cards.
     """
+
     deck_count: int
     top_discards: List[DiscardCardName]
-    
+
+
+class SetRequest(BaseModel):
+    cards_id: List[int]
+
+
+class CardSchema(BaseModel):
+    id: int
+    name: str
+    type: CardType
+    ubication: Ubication
+    is_visible: bool
+    game_id: int
+    player_id: int | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SetResponse(BaseModel):
+    Cards: List[CardSchema]
+
+
+class StealRequest(BaseModel):
+    card_event_id: int
+    cards_id: List[int]
+
+
+class StolenResponse(BaseModel):
+    stolen_cards: List[CardSchema]
+
+
+class SetSchema(BaseModel):
+    id: int
+    name: str
+
+
+class LookIntoAshesRequest(BaseModel):
+    """Request to play the 'Look into the Ashes' event card."""
+
+    card_event_id: int
+
+
+class TopDiscardItem(BaseModel):
+    """Model for a single item in the top discard list."""
+
+    name: str
+
+
+class TopDiscardsLastFiveResponse(BaseModel):
+    """Response that privately returns the last 5 cards of the discard pile."""
+
+    top_discards: List[TopDiscardItem]

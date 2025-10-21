@@ -12,14 +12,18 @@ class PlayerService:
     """
     Service class for player-related operations.
     """
+
     def __init__(self, db):
         self.db = db
-    
-    def create_player(self, player_dto: PlayerIn, game_id: int = None, rol: Rol = None) -> Player:
+
+    def create_player(
+        self, player_dto: PlayerIn, game_id: int = None, rol: Rol = None
+    ) -> Player:
         """
-        Create a new player in the database and generate an authentication token.
+        Create a new player in the database
+        and generate an authentication token.
         """
-        is_host =  self.count_players_in_game(game_id) == 0
+        is_host = self.count_players_in_game(game_id) == 0
 
         new_player = Player(
             name=player_dto.name,
@@ -27,12 +31,12 @@ class PlayerService:
             birthday=player_dto.birthday,
             game_id=game_id,
             is_host=is_host,
-            rol=rol
+            rol=rol,
         )
         self.db.add(new_player)
         self.db.commit()
         self.db.refresh(new_player)
-        
+
         # --- Token Creation ---
         expires_delta = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         to_encode = {
@@ -41,9 +45,9 @@ class PlayerService:
             "exp": datetime.now(timezone.utc) + expires_delta,
         }
         encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-        
+
         return new_player, encoded_jwt
-    
+
     def get_info_player(self, player_id: int) -> Player:
         """
         Retrieve player information by player ID.
