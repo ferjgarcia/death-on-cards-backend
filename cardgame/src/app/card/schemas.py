@@ -85,3 +85,10 @@ class TopDiscardsLastFiveResponse(BaseModel):
     """Response that privately returns the last 5 cards of the discard pile."""
 
     top_discards: List[TopDiscardItem]
+
+
+class DiscardNotSoFastRequest(BaseModel):
+    """Response for the 'Discard Not So Fast' event."""
+
+    event_card_id: int
+    selected_player_id: int

@@ -12,6 +12,7 @@ from app.card.models import Card
 import logging
 from typing import List
 from app.game.models import Game
+from app.game.services import GameService
 from app.card.schemas import (
     CardOut,
     DiscardCardRequest,
@@ -20,6 +21,7 @@ from app.card.schemas import (
     StolenResponse,
     LookIntoAshesRequest,
     TopDiscardsLastFiveResponse,
+    DiscardNotSoFastRequest
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -268,6 +270,49 @@ async def look_into_ashes_endpoint(
         )
     except Exception as e:
         logger.error(f"Error playing Look into the ashes: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Internal error: {str(e)}",
+        )
+
+@card_router.post("/event/discard-not-so-fast")
+async def discard_not_so_fast(
+    discard_request: DiscardNotSoFastRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        player_service = PlayerService(db)
+
+        player = player_service.get_info_player(player_id)
+        selected_player = player_service.get_info_player(discard_request.selected_player_id)
+
+        card_service = CardService(db)
+        discarded_cards = card_service.discard_not_so_fast(
+            game_id, player_id, discard_request.event_card_id, discard_request.selected_player_id
+        )
+
+        amount = len(discarded_cards)
+
+        await websocket_manager.notify_discard_not_so_fast(
+            game_id, player_id, player.name, selected_player.id, selected_player.name, amount
+        )
+
+        # FOR TESTING
+        return {"discarded_cards": discarded_cards}
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
+    except Exception as e:
+        logger.error(f"Error playing Discard Not So Fast: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Internal error: {str(e)}",

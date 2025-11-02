@@ -191,6 +191,29 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
+    async def notify_discard_not_so_fast(
+        self, 
+        game_id: int, 
+        actor_player_id: int, 
+        actor_player_name: str, 
+        selected_player_id: int,
+        selected_player_name: str,
+        amount: int
+    ):
+        """
+        Broadcasts a message to all players in a specific game.
+        """
+        message = {
+            "type": "notify",
+            "description": "cards_off_the_table",
+            "actor_id": actor_player_id,
+            "actor_name": actor_player_name,
+            "selected_id": selected_player_id,
+            "selected_name": selected_player_name,
+            "amount": amount
+        }
+        await self.broadcast_to_game(message, game_id)
+
 
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
