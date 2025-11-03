@@ -73,11 +73,14 @@ def test_discard_not_so_fast_success(
 ):
     """Test that a player can successfully force another player to discard all 'Not so fast...' cards."""
     game_id = in_progress_game_in_db.id
-    current_player = next((p for p in in_progress_game_in_db.player if p.is_host), None)
-    target_player = next((p for p in in_progress_game_in_db.player if not p.is_host), None)
+    
+    # Re-query the game to attach it to the current session
+    game = db_session.query(Game).filter(Game.id == game_id).first()
+    current_player = next((p for p in game.player if p.is_host), None)
+    target_player = next((p for p in game.player if not p.is_host), None)
 
     # Set current turn to current_player
-    in_progress_game_in_db.current_turn = current_player.id
+    game.current_turn = current_player.id
     db_session.commit()
 
     # Create event card for current player
@@ -111,7 +114,8 @@ def test_discard_not_so_fast_success(
     # Verify that 2 cards were discarded
     assert "discarded_cards" in response_data
     discarded_cards = response_data["discarded_cards"]
-    assert len(discarded_cards) == 2
+    amount = len(discarded_cards)
+    assert amount == 2
 
     # Verify cards are now in DISCARD pile
     for card_id in not_so_fast_ids:
@@ -126,6 +130,7 @@ def test_discard_not_so_fast_success(
         current_player.name,
         target_player.id,
         target_player.name,
+        amount,
     )
 
 
@@ -138,11 +143,14 @@ def test_discard_not_so_fast_target_has_no_cards(
 ):
     """Test when target player has no 'Not so fast...' cards to discard."""
     game_id = full_game_in_db.id
-    current_player = next((p for p in full_game_in_db.player if p.is_host), None)
-    target_player = next((p for p in full_game_in_db.player if not p.is_host), None)
+    
+    # Re-query the game to attach it to the current session
+    game = db_session.query(Game).filter(Game.id == game_id).first()
+    current_player = next((p for p in game.player if p.is_host), None)
+    target_player = next((p for p in game.player if not p.is_host), None)
 
     # Set current turn
-    full_game_in_db.current_turn = current_player.id
+    game.current_turn = current_player.id
     db_session.commit()
 
     # Create event card
@@ -184,8 +192,11 @@ def test_discard_not_so_fast_not_your_turn(
 ):
     """Test that a player cannot use the event when it's not their turn."""
     game_id = in_progress_game_in_db.id
-    other_player = next((p for p in in_progress_game_in_db.player if p.is_host), None)
-    current_player = next((p for p in in_progress_game_in_db.player if not p.is_host), None)
+    
+    # Re-query the game to attach it to the current session
+    game = db_session.query(Game).filter(Game.id == game_id).first()
+    other_player = next((p for p in game.player if p.is_host), None)
+    current_player = next((p for p in game.player if not p.is_host), None)
 
     # Create event card for current player (who is NOT in turn)
     event_card_id = setup_event_card(db_session, current_player)
@@ -249,8 +260,9 @@ def test_discard_not_so_fast_player_not_in_game(
     game_id = full_game_in_db.id
     invalid_player_id = 99999
 
-    # Create event card for a valid player
-    valid_player = full_game_in_db.player[0]
+    # Re-query the game to attach it to the current session
+    game = db_session.query(Game).filter(Game.id == game_id).first()
+    valid_player = game.player[0]
     event_card_id = setup_event_card(db_session, valid_player)
 
     token = jwt.encode(
@@ -281,11 +293,14 @@ def test_discard_not_so_fast_event_card_not_found(
 ):
     """Test error when event card doesn't exist."""
     game_id = full_game_in_db.id
-    current_player = next((p for p in full_game_in_db.player if p.is_host), None)
-    target_player = next((p for p in full_game_in_db.player if not p.is_host), None)
+    
+    # Re-query the game to attach it to the current session
+    game = db_session.query(Game).filter(Game.id == game_id).first()
+    current_player = next((p for p in game.player if p.is_host), None)
+    target_player = next((p for p in game.player if not p.is_host), None)
 
     # Set current turn
-    full_game_in_db.current_turn = current_player.id
+    game.current_turn = current_player.id
     db_session.commit()
 
     invalid_event_card_id = 99999
@@ -318,10 +333,13 @@ def test_discard_not_so_fast_selected_player_not_found(
 ):
     """Test error when selected player doesn't exist in the game."""
     game_id = full_game_in_db.id
-    current_player = next((p for p in full_game_in_db.player if p.is_host), None)
+    
+    # Re-query the game to attach it to the current session
+    game = db_session.query(Game).filter(Game.id == game_id).first()
+    current_player = next((p for p in game.player if p.is_host), None)
 
     # Set current turn
-    full_game_in_db.current_turn = current_player.id
+    game.current_turn = current_player.id
     db_session.commit()
 
     # Create event card
@@ -377,11 +395,14 @@ def test_discard_not_so_fast_multiple_cards(
 ):
     """Test discarding multiple 'Not so fast...' cards from target player."""
     game_id = full_game_in_db.id
-    current_player = next((p for p in full_game_in_db.player if p.is_host), None)
-    target_player = next((p for p in full_game_in_db.player if not p.is_host), None)
+    
+    # Re-query the game to attach it to the current session
+    game = db_session.query(Game).filter(Game.id == game_id).first()
+    current_player = next((p for p in game.player if p.is_host), None)
+    target_player = next((p for p in game.player if not p.is_host), None)
 
     # Set current turn
-    full_game_in_db.current_turn = current_player.id
+    game.current_turn = current_player.id
     db_session.commit()
 
     # Create event card
@@ -428,11 +449,14 @@ def test_discard_not_so_fast_only_discards_not_so_fast_cards(
 ):
     """Test that only 'Not so fast...' cards are discarded, not other cards."""
     game_id = full_game_in_db.id
-    current_player = next((p for p in full_game_in_db.player if p.is_host), None)
-    target_player = next((p for p in full_game_in_db.player if not p.is_host), None)
+    
+    # Re-query the game to attach it to the current session
+    game = db_session.query(Game).filter(Game.id == game_id).first()
+    current_player = next((p for p in game.player if p.is_host), None)
+    target_player = next((p for p in game.player if not p.is_host), None)
 
     # Set current turn
-    full_game_in_db.current_turn = current_player.id
+    game.current_turn = current_player.id
     db_session.commit()
 
     # Create event card
