@@ -176,7 +176,18 @@ class CardService:
                 for _ in range(filler_count):
                     card_specs_to_assign.append(NORMAL_SECRET_CARD)
 
-                for spec in card_specs_to_assign:
+                # for spec in card_specs_to_assign:
+                #     all_secret_cards.append(
+                #         Card(
+                #             name=spec["name"],
+                #             type=spec["type"],
+                #             ubication="SECRET",
+                #             is_visible=False,
+                #             player=player,
+                #             game=game,
+                #         )
+                #     )
+                for index, spec in enumerate(card_specs_to_assign):
                     all_secret_cards.append(
                         Card(
                             name=spec["name"],
@@ -185,6 +196,7 @@ class CardService:
                             is_visible=False,
                             player=player,
                             game=game,
+                            hand_secret_order=index,
                         )
                     )
 
@@ -637,3 +649,63 @@ class CardService:
         self._db.commit()
 
         return stolen_cards
+    
+    def reindex_player_secret_hand(self, player_id: int):
+        """
+        Reajusta los valores de 'hand_secret_order' (0, 1, 2...), correcta indecion
+        """
+        # 1. Obtener las cartas secretas restantes, ordenadas por su posición actual
+        remaining_secret_cards = self.db.query(Card).filter(
+            Card.player_id == player_id,
+            Card.ubication == "SECRET"
+        ).order_by(Card.hand_secret_order).all()
+
+        # 2. Reasignar el hand_secret_order de forma secuencial
+        for new_index, card in enumerate(remaining_secret_cards):
+            if card.hand_secret_order != new_index:
+                card.hand_secret_order = new_index
+                self.db.add(card)
+        
+        # 3. Guardar los cambios
+        self.db.commit()
+
+
+    def reveal_secret_card(self, player_id: int, card_index: int) -> Optional[Card]:
+        """
+        Busca una carta por su posición (hand_secret_order), la revela, 
+        y re-indexa la mano de cartas secretas restantes.
+        """
+        
+        # 1. Encontrar la carta usando el hand_secret_order
+        card_to_reveal = self.db.query(Card).filter(
+            Card.player_id == player_id,
+            Card.ubication == "SECRET",
+            Card.hand_secret_order == card_index
+        ).first()
+
+        if not card_to_reveal:
+            raise HTTPException(
+                status_code= 404,
+                detail=f"No secret card found for Player {player_id} at index {card_index}"
+            )
+
+        # 2. Actualizar el estado de la carta
+        card_to_reveal.is_visible = True
+        card_to_reveal.hand_secret_order = None # Anular el orden de mano al ser revelada
+        
+        self.db.add(card_to_reveal)
+        self.db.commit()
+
+        self.reindex_player_secret_hand(player_id)
+        
+        return card_to_reveal
+    
+    # Puede llegar a servir para mostrar la mano secreta del jugador
+    # def get_secret_hand(self, player_id: int) -> List[Card]:
+    #     """
+    #     Obtiene la mano secreta de un jugador, ordenada por hand_secret_order.
+    #     """
+    #     return self.db.query(Card).filter(
+    #         Card.player_id == player_id,
+    #         Card.ubication == "SECRET"
+    #     ).order_by(Card.hand_secret_order).all()
