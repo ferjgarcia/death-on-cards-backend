@@ -683,17 +683,12 @@ def test_look_into_ashes_endpoint_internal_error(
 async def test_look_into_ashes_endpoint_success_take_card(
     client: TestClient, monkeypatch
 ):
-    """
-    Verifica el caso de éxito de la FASE 2:
-    Cuando el front-end envía un 'selected_card_id'.
-    """
     fake_player_id = 1
     fake_game_id = 42
     fake_token = "valid.token"
     fake_event_card_id = 13
     fake_selected_card_id = 17
 
-    # 1. Mock del JWT
     monkeypatch.setattr(
         "jose.jwt.decode",
         lambda *args, **kwargs: {
@@ -701,39 +696,31 @@ async def test_look_into_ashes_endpoint_success_take_card(
             "game_id": fake_game_id,
         },
     )
-    
-    # 2. Mock del PlayerService (para el websocket)
-    # (Lo mockeamos para que no falle al buscar el nombre)
+
     with patch("app.card.endpoints.PlayerService") as MockPlayerService:
         mock_player_service = MockPlayerService.return_value
         mock_player_service.get_info_player.return_value = MagicMock(name="pepa")
 
-        # 3. Mock del CardService
         with patch("app.card.endpoints.CardService") as MockCardService:
             mock_service = MockCardService.return_value
-            
-            # Simulamos que la función de "agarrar" devuelve una carta
+
             mock_service.add_card_from_discard_to_hand.return_value = MagicMock(name="Dead card folly")
 
-            # 4. Mock del WebSocketManager
             with patch("app.card.endpoints.websocket_manager.notify_card_taken_from_discard", new_callable=AsyncMock) as mock_ws:
-                
-                # ACT
+
                 response = client.post(
                     "/card/event/last-five-discard",
                     json={
                         "card_event_id": fake_event_card_id,
-                        "selected_card_id": fake_selected_card_id  # <-- La clave
+                        "selected_card_id": fake_selected_card_id 
                     },
                     headers={"Authorization": f"Bearer {fake_token}"},
                 )
 
-                # ASSERT
                 assert response.status_code == 200
-                # Verificamos que devuelve la lista vacía
+
                 assert response.json() == {"top_discards": []}
                 
-                # Verificamos que se llamó al servicio correcto
                 mock_service.add_card_from_discard_to_hand.assert_called_once_with(
                     fake_game_id,
                     fake_player_id,
@@ -741,5 +728,4 @@ async def test_look_into_ashes_endpoint_success_take_card(
                     fake_selected_card_id
                 )
                 
-                # Verificamos que se llamó al websocket
                 mock_ws.assert_called_once()

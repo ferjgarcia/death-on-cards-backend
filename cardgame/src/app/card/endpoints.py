@@ -255,8 +255,6 @@ async def look_into_ashes_endpoint(
         card_service = CardService(db)
         
         if ashes_request.selected_card_id is None:
-            # --- FASE 1: Solo VER ---
-            # Llama a la función que solo valida y devuelve las 5 cartas
             top_discards = card_service.look_into_the_ashes_event(
                 game_id, player_id, ashes_request.card_event_id
             )

@@ -120,14 +120,11 @@ class CardService:
 
         return top_discards
 
-
-    # --- NUEVA FUNCIÓN 1 ---
     def _transfer_card_to_hand(self, player: Player, card: Card) -> Card:
         """
         Función helper privada para mover una carta a la mano de un jugador.
         Resetea los estados de la carta.
         """
-        # (Opcional) Validar si la mano está llena (límite de 6 cartas)
         current_hand_count = self._db.query(Card).filter(Card.player_id == player.id, Card.ubication == "HAND").count()
         if current_hand_count >= 6:
             raise HTTPException(status_code=400, detail="Hand is full")
@@ -146,10 +143,9 @@ class CardService:
         self, game_id: int, player_id: int, card_event_id: int, selected_card_id: int
     ) -> Card:
         """
-        [FASE 2] Validar y mover la carta seleccionada del descarte a la mano
+        Validar y mover la carta seleccionada del descarte a la mano
         y consumir la carta de evento.
         """
-        # 1. Re-validar todo lo de la FASE 1 (por seguridad)
         game = self._db.query(Game).filter(Game.id == game_id).first()
         if not game:
             raise HTTPException(status_code=404, detail="Game not found")
@@ -173,7 +169,6 @@ class CardService:
         if not card_event or card_event.name != "Look into the ashes":
             raise HTTPException(status_code=400, detail="Invalid event card")
 
-        # 2. Validar la carta seleccionada
         top_5_ids = [
             c.id for c in self._db.query(Card.id)
             .filter(Card.game_id == game_id, Card.ubication == "DISCARD")
@@ -190,7 +185,6 @@ class CardService:
         if not card_to_take or card_to_take.ubication != "DISCARD":
             raise HTTPException(status_code=404, detail="Selected card not found in discard")
 
-        # 3. Consumir (descartar) la carta de evento PRIMERO
         max_order = (
             self._db.query(func.max(Card.discard_order))
             .filter(Card.game_id == game_id, Card.ubication == "DISCARD")
@@ -203,14 +197,8 @@ class CardService:
         card_event.is_visible = False 
         self._db.add(card_event)
         
-        # --- ¡¡AQUÍ ESTÁ LA MAGIA!! ---
-        # Forzamos a la sesión a enviar el UPDATE a la BD
-        # para que la mano del jugador se actualice a 5 cartas.
         self._db.flush() 
-        # --- FIN DE LA MAGIA ---
 
-        # 4. Mover la carta del descarte a la mano DESPUÉS
-        #    (Ahora el .count() en esta función verá 5 cartas y no fallará)
         taken_card = self._transfer_card_to_hand(player, card_to_take)
         
         self._db.commit()
