@@ -21,7 +21,8 @@ from app.card.schemas import (
     StolenResponse,
     LookIntoAshesRequest,
     TopDiscardsLastFiveResponse,
-    DiscardNotSoFastRequest
+    DiscardNotSoFastRequest,
+    DelayEscapeRequest
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -313,6 +314,38 @@ async def discard_not_so_fast(
         )
     except Exception as e:
         logger.error(f"Error playing Discard Not So Fast: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Internal error: {str(e)}",
+        )
+        
+        
+@card_router.post("/event/delay-escape")
+async def delay_escape(
+    delay_request: DelayEscapeRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        card_service = CardService(db)
+        delayed_cards = card_service.delay_escape(
+            game_id, player_id, delay_request.card_event_id
+        )
+
+        return {"delayed_cards": delayed_cards}
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
+    except Exception as e:
+        logger.error(f"Error playing Delay Escape: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Internal error: {str(e)}",
