@@ -20,6 +20,7 @@ from app.card.schemas import (
     StolenResponse,
     LookIntoAshesRequest,
     TopDiscardsLastFiveResponse,
+    RevealSecretCardRequest,
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -268,6 +269,56 @@ async def look_into_ashes_endpoint(
         )
     except Exception as e:
         logger.error(f"Error playing Look into the ashes: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Internal error: {str(e)}",
+        )
+        
+@card_router.post(
+    "/event/reveal-secret", response_model=CardOut
+)
+async def reveal_secret_card_endpoint(
+    reveal_request: RevealSecretCardRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    """
+    Endpoint para que un jugador revele una de sus cartas secretas 
+    (las de su mano).
+    """
+    try:
+        # 1. Obtener datos del JWT
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+        
+        if not game_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, 
+                detail="Game ID not found in token payload"
+            )
+
+        card_index = reveal_request.card_index
+
+        # 2. Llamar al servicio para la lógica del juego
+        card_service = CardService(db)
+        revealed_card = card_service.reveal_secret_card(
+            game_id=game_id, 
+            player_id=player_id, 
+            card_index=card_index
+        )
+        
+        # 3. Devolver la carta revelada
+        return revealed_card
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
+    except Exception as e:
+        logger.error(f"Error revealing secret card: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Internal error: {str(e)}",
