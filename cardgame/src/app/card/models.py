@@ -28,10 +28,6 @@ class Card(Base):
     ubication: Mapped[str] = mapped_column(String)
     is_visible: Mapped[bool] = mapped_column(Boolean)
 
-    # --- Card order if in the DECK ---
-    deck_order: Mapped[int | None] = mapped_column(
-        Integer, nullable=True, default=None
-    )
     # --- Card order if in the DISCARD-DECK ---
     discard_order: Mapped[int | None] = mapped_column(
         Integer, nullable=True, default=None

@@ -92,3 +92,8 @@ class DiscardNotSoFastRequest(BaseModel):
 
     event_card_id: int
     selected_player_id: int
+
+class DelayEscapeRequest(BaseModel):
+    """Request to play the 'Delay Escape' event card."""
+
+    card_event_id: int
