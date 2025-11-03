@@ -239,9 +239,9 @@ async def steal_set(
             status_code=500, detail=f"Internal error: {str(e)}"
         )
 
-
 @card_router.post(
-    "/event/last-five-discard", response_model=TopDiscardsLastFiveResponse
+    "/event/last-five-discard", 
+    response_model=TopDiscardsLastFiveResponse 
 )
 async def look_into_ashes_endpoint(
     ashes_request: LookIntoAshesRequest,
@@ -252,13 +252,32 @@ async def look_into_ashes_endpoint(
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         player_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
-
         card_service = CardService(db)
-        top_discards = card_service.look_into_the_ashes_event(
-            game_id, player_id, ashes_request.card_event_id
-        )
+        
+        if ashes_request.selected_card_id is None:
+            # --- FASE 1: Solo VER ---
+            # Llama a la función que solo valida y devuelve las 5 cartas
+            top_discards = card_service.look_into_the_ashes_event(
+                game_id, player_id, ashes_request.card_event_id
+            )
+            return top_discards
+        
+        else:
+            player_service = PlayerService(db)
+            player = player_service.get_info_player(player_id)
+            
+            taken_card = card_service.add_card_from_discard_to_hand(
+                game_id, 
+                player_id, 
+                ashes_request.card_event_id, 
+                ashes_request.selected_card_id
+            )
+            
+            await websocket_manager.notify_card_taken_from_discard(
+                game_id, player_id, player.name, taken_card.name
+            )
 
-        return top_discards
+            return TopDiscardsLastFiveResponse(top_discards=[])
 
     except HTTPException as e:
         raise e

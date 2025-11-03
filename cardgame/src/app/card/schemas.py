@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict
 from app.card.dtos import CardType, Ubication
-from typing import List
+from typing import List, Optional
 
 
 class CardOut(BaseModel):
@@ -73,11 +73,13 @@ class LookIntoAshesRequest(BaseModel):
     """Request to play the 'Look into the Ashes' event card."""
 
     card_event_id: int
+    selected_card_id: Optional[int] = None
 
 
 class TopDiscardItem(BaseModel):
     """Model for a single item in the top discard list."""
 
+    id: int
     name: str
 
 

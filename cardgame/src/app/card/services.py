@@ -15,7 +15,7 @@ from app.card.constants import (
     MASTER_CARD_SPECS,
     VALID_COMBINATIONS,
 )
-
+from app.card.schemas import TopDiscardsLastFiveResponse, TopDiscardItem
 
 class CardService:
     """Handles business logic related to Card entities."""
@@ -50,7 +50,7 @@ class CardService:
         )
 
         top_discards_formatted = [
-            {"name": card.name} for card in last_discard_db
+            {"id": card.id, "name": card.name} for card in last_discard_db
         ]
 
         return {"last_discard": top_discards_formatted}
@@ -66,10 +66,10 @@ class CardService:
         )
 
         top_discards_formatted = [
-            {"name": card.name} for card in top_discards_db
+            {"id": card.id, "name": card.name} for card in top_discards_db
         ]
 
-        return {"top_discards": top_discards_formatted}
+        return TopDiscardsLastFiveResponse(top_discards=top_discards_formatted).model_dump()
 
     def look_into_the_ashes_event(
         self, game_id: int, player_id: int, card_event_id: int
@@ -94,12 +94,12 @@ class CardService:
 
         card_event = (
             self._db.query(Card)
-            .filter(Card.id == card_event_id, Card.game_id == game_id)
+            .filter(Card.id == card_event_id, Card.player_id == player_id)
             .first()
         )
 
         if not card_event:
-            raise HTTPException(status_code=404, detail="Event card not found")
+            raise HTTPException(status_code=404, detail="Event card not found in your hand")
 
         if card_event.name != "Look into the ashes":
             raise HTTPException(
@@ -119,6 +119,103 @@ class CardService:
         top_discards = self.get_last_five_discard(game_id)
 
         return top_discards
+
+
+    # --- NUEVA FUNCIÓN 1 ---
+    def _transfer_card_to_hand(self, player: Player, card: Card) -> Card:
+        """
+        Función helper privada para mover una carta a la mano de un jugador.
+        Resetea los estados de la carta.
+        """
+        # (Opcional) Validar si la mano está llena (límite de 6 cartas)
+        current_hand_count = self._db.query(Card).filter(Card.player_id == player.id, Card.ubication == "HAND").count()
+        if current_hand_count >= 6:
+            raise HTTPException(status_code=400, detail="Hand is full")
+
+        card.ubication = "HAND"
+        card.player_id = player.id
+        card.is_visible = False
+        card.discard_order = None
+        card.deck_order = None
+        card.set_id = None
+        
+        self._db.add(card)
+        return card
+
+    def add_card_from_discard_to_hand(
+        self, game_id: int, player_id: int, card_event_id: int, selected_card_id: int
+    ) -> Card:
+        """
+        [FASE 2] Validar y mover la carta seleccionada del descarte a la mano
+        y consumir la carta de evento.
+        """
+        # 1. Re-validar todo lo de la FASE 1 (por seguridad)
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+        
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(status_code=403, detail="Player not in this game")
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        card_event = (
+            self._db.query(Card)
+            .filter(Card.id == card_event_id, Card.player_id == player_id, Card.ubication == "HAND")
+            .first()
+        )
+        if not card_event or card_event.name != "Look into the ashes":
+            raise HTTPException(status_code=400, detail="Invalid event card")
+
+        # 2. Validar la carta seleccionada
+        top_5_ids = [
+            c.id for c in self._db.query(Card.id)
+            .filter(Card.game_id == game_id, Card.ubication == "DISCARD")
+            .order_by(desc(Card.discard_order))
+            .limit(5)
+            .all()
+        ]
+        
+        if selected_card_id not in top_5_ids:
+            raise HTTPException(status_code=400, detail="Selected card is not in the top 5 of the discard pile")
+            
+        card_to_take = self._db.get(Card, selected_card_id) 
+        
+        if not card_to_take or card_to_take.ubication != "DISCARD":
+            raise HTTPException(status_code=404, detail="Selected card not found in discard")
+
+        # 3. Consumir (descartar) la carta de evento PRIMERO
+        max_order = (
+            self._db.query(func.max(Card.discard_order))
+            .filter(Card.game_id == game_id, Card.ubication == "DISCARD")
+            .scalar()
+        )
+        
+        card_event.ubication = "DISCARD"
+        card_event.player_id = None
+        card_event.discard_order = (max_order or 0) + 1
+        card_event.is_visible = False 
+        self._db.add(card_event)
+        
+        # --- ¡¡AQUÍ ESTÁ LA MAGIA!! ---
+        # Forzamos a la sesión a enviar el UPDATE a la BD
+        # para que la mano del jugador se actualice a 5 cartas.
+        self._db.flush() 
+        # --- FIN DE LA MAGIA ---
+
+        # 4. Mover la carta del descarte a la mano DESPUÉS
+        #    (Ahora el .count() en esta función verá 5 cartas y no fallará)
+        taken_card = self._transfer_card_to_hand(player, card_to_take)
+        
+        self._db.commit()
+        
+        return taken_card
 
     def deal_secret_roles(self, game: Game) -> List[Card]:
         """
