@@ -214,6 +214,19 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
+    async def notify_delay_escape(
+        self, game_id: int, actor_player_id: int, actor_player_name: str
+    ):
+        """
+        Notify all players that a player is delaying their escape.
+        """
+        message = {
+            "type": "notify",
+            "description": "delay_the_murderer_escape",
+            "actor_id": actor_player_id,
+            "actor_name": actor_player_name
+        }
+        await self.broadcast_to_game(message, game_id)
 
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
