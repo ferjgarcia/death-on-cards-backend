@@ -555,10 +555,15 @@ class CardService:
                 detail="Invalid set: check detective, Wildcards,"
                 "and count rules",
             )
+        
+        last_set_id = self._db.query(func.max(Card.set_id)).filter(Card.game_id == game_id).scalar()
+
+        new_set_id = (last_set_id or 0) + 1
 
         for c in selected_cards:
             c.ubication = "SET"
             c.is_visible = True
+            c.set_id = new_set_id 
 
         self._db.commit()
         return selected_cards

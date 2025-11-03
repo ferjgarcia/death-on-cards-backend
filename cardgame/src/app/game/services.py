@@ -15,6 +15,7 @@ from app.websocket.manager import websocket_manager
 from app.player.schemas import PlayerStatus
 from app.card.services import CardService
 from app.card.schemas import SetSchema
+from collections import defaultdict
 
 class GameService:
     """Handles business logic related to Game entities."""
@@ -112,17 +113,32 @@ class GameService:
         """
         Create a response dictionary containing the current game state without player token.
         """
-        players = [p for p in game.player]
-        players = [
-                    {
-                        "id": player.id,
-                        "name": player.name,
-                        "is_host": player.is_host,
-                        "avatar_id": player.avatar_id,
-                        "set": [SetSchema.model_validate({"id": card.id, "name": card.name}) for card in player.cards if card.ubication == "SET"]
-                    }
-                    for player in players
-                ]
+        players_list = []
+        for p in game.player:
+            sets_by_id = defaultdict(list)
+            for card in p.cards:
+                if card.ubication == "SET" and card.set_id is not None:
+                    sets_by_id[card.set_id].append(card)
+    
+            sets_list = [
+                {
+                    "set_id": set_id,
+                    "cards": [
+                        SetSchema.model_validate({"id": c.id, "name": c.name})
+                        for c in cards
+                    ]
+                }
+                for set_id, cards in sets_by_id.items()
+            ]
+
+            players_list.append({
+                "id": p.id,
+                "name": p.name,
+                "is_host": p.is_host,
+                "avatar_id": p.avatar_id,
+                "sets": sets_list  
+            })
+
         actor_hand_cards = [c for c in player.cards if c.ubication == "HAND"]
         actor_secret_cards = [c for c in player.cards if c.ubication == "SECRET"]
     
@@ -135,9 +151,9 @@ class GameService:
         
         return {
             "num_players": len(game.player),
-            "players": players,
+            "players": players_list, 
             "current_turn_player": {
-                "id":game.current_turn,
+                "id": game.current_turn,
                 "name": next((p.name for p in game.player if p.id == game.current_turn), None)
             } if game.current_turn else None,
             "actor_hand_cards": actor_hand_cards,

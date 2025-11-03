@@ -36,6 +36,9 @@ class Card(Base):
     discard_order: Mapped[int | None] = mapped_column(
         Integer, nullable=True, default=None
     )
+    set_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, index=True
+    )
 
     # --- GAME RELATIONSHIP (One to Many) ---
     game_id: Mapped[int] = mapped_column(ForeignKey("game.id"))
