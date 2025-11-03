@@ -292,8 +292,7 @@ class CardService:
 
         all_new_cards = hand_cards + draft_cards + final_deck
 
-        for order, card in enumerate(final_deck):
-            card.deck_order = order + 1
+        for card in final_deck:
             card.ubication = "DECK"
 
         self._db.add_all(all_new_cards)
@@ -741,3 +740,57 @@ class CardService:
 
         self._db.commit()
         return discarded_cards
+
+
+    def delay_escape(self, game_id: int, player_id: int, event_card_id: int):
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(
+                status_code=403, detail="Player not in this game"
+            )
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        event_card = (
+            self._db.query(Card)
+            .filter(Card.id == event_card_id,
+                    Card.game_id == game_id,
+                    Card.player_id == player_id)
+            .first()
+        )
+        if not event_card:
+            raise HTTPException(status_code=404, detail="Event card not found")
+
+        if event_card.name != "Delay the murderer's escape!":
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid event card"
+            )
+
+        last_five_discarded = (
+            self._db.query(Card)
+            .filter(Card.game_id == game_id,
+                    Card.ubication == "DISCARD")
+            .order_by(Card.discard_order.desc())
+            .limit(5)
+            .all()
+        )
+
+        for card in last_five_discarded:
+            card.is_visible = False
+            card.discard_order = None
+            card.ubication = "DECK"
+
+        self._db.commit()
+        return last_five_discarded
+
+        
