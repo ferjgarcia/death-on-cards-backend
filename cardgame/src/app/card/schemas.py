@@ -73,6 +73,11 @@ class LookIntoAshesRequest(BaseModel):
     """Request to play the 'Look into the Ashes' event card."""
 
     card_event_id: int
+    
+class RevealSecretCardRequest(BaseModel):
+    """Model to hold the index of the card to reveal from the secret hand."""
+    card_index: int
+
 
 
 class TopDiscardItem(BaseModel):
