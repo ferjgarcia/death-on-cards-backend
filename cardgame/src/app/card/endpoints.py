@@ -20,6 +20,7 @@ from app.card.schemas import (
     StolenResponse,
     LookIntoAshesRequest,
     TopDiscardsLastFiveResponse,
+    DraftCardRequest,
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -288,4 +289,47 @@ async def look_into_ashes_endpoint(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Internal error: {str(e)}",
+        )
+
+@card_router.post("/get-draft", response_model=CardOut)
+async def draw_from_draft(
+    draft_request: DraftCardRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        card_service = CardService(db)
+        
+        # Necesitamos el nombre del jugador para el websocket
+        player_service = PlayerService(db)
+        player = player_service.get_info_player(player_id)
+        if not player:
+            raise HTTPException(status_code=404, detail="Player not found")
+
+        taken_card = card_service.add_card_from_draft_to_hand(
+            game_id,
+            player_id,
+            draft_request.card_id
+        )
+
+        # Notificamos a todos
+        await websocket_manager.notify_card_taken_from_draft(
+            game_id, player_id, player.name, taken_card.name
+        )
+        
+        # Devolvemos la carta que se tomó (Pydantic la filtra a CardOut)
+        return taken_card
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        logger.error(f"Error drawing from draft: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Internal error: {str(e)}"
         )

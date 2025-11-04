@@ -205,6 +205,95 @@ class CardService:
         
         return taken_card
 
+
+    def _refill_draft(self, game_id: int):
+        """
+        Función helper privada para reponer el draft.
+        Toma 1 carta del DECK y la mueve a DRAFT.
+        """
+        current_draft_count = (
+            self._db.query(Card)
+            .filter(Card.game_id == game_id, Card.ubication == "DRAFT")
+            .count()
+        )
+        
+        if current_draft_count >= 3:
+            return  # El draft ya está lleno
+
+        needed = 3 - current_draft_count
+
+        # Buscamos la(s) carta(s) del tope del mazo
+        new_draft_cards = (
+            self._db.query(Card)
+            .filter(
+                Card.game_id == game_id,
+                Card.ubication == "DECK",
+                Card.name != "Murderer escapes!",
+            )
+            .order_by(Card.deck_order) # Tomamos la del tope
+            .limit(needed)
+            .all()
+        )
+
+        if not new_draft_cards:
+            # No hay más cartas en el mazo para reponer
+            return
+
+        for card in new_draft_cards:
+            card.ubication = "DRAFT"
+            card.deck_order = None  # Ya no está en el mazo principal
+            self._db.add(card)
+        
+        # (El commit se hará en la función principal)
+        return new_draft_cards
+
+    def add_card_from_draft_to_hand(
+        self, game_id: int, player_id: int, selected_card_id: int
+    ) -> Card:
+        """
+        Permite al jugador en turno tomar una carta del DRAFT.
+        """
+        # 1. Validar juego, jugador y turno
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+        
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(status_code=403, detail="Player not in this game")
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        # 2. Validar la carta seleccionada
+        card_to_take = self._db.get(Card, selected_card_id)
+        
+        if (
+            not card_to_take 
+            or card_to_take.game_id != game_id 
+            or card_to_take.ubication != "DRAFT"
+        ):
+            raise HTTPException(status_code=404, detail="Card not found in draft")
+            
+        # 3. Mover la carta a la mano
+        taken_card = self._transfer_card_to_hand(player, card_to_take)
+        
+        # --- ¡¡EL ARREGLO!! ---
+        # Forzamos a la BD a registrar que la carta
+        # YA NO ESTÁ en el draft ANTES de contar.
+        self._db.flush()
+        
+        # 4. Reponer el draft
+        # (Ahora _refill_draft contará 2 cartas y funcionará)
+        self._refill_draft(game_id)
+        
+        self._db.commit()
+        return taken_card
+
     def deal_secret_roles(self, game: Game) -> List[Card]:
         """
         Assign the role (Murderer, Accomplice, Innocent) to each player,

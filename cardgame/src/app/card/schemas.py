@@ -87,3 +87,6 @@ class TopDiscardsLastFiveResponse(BaseModel):
     """Response that privately returns the last 5 cards of the discard pile."""
 
     top_discards: List[TopDiscardItem]
+
+class DraftCardRequest(BaseModel):
+    card_id: int

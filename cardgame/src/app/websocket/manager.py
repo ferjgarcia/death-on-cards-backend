@@ -204,7 +204,20 @@ class GameWebSocketManager:
             "player_name": player_name,
         }
         await self.broadcast_to_game(message, game_id)
-
+    
+    async def notify_card_taken_from_draft(
+        self, game_id: int, player_id: int, player_name: str, card_name: str
+    ):
+        """
+        Notifica que un jugador tomó una carta del draft.
+        """
+        message = {
+            "type": "notify",
+            "description": "taken_from_draft",
+            "player_id": player_id,
+            "player_name": player_name,
+        }
+        await self.broadcast_to_game(message, game_id)
 
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
