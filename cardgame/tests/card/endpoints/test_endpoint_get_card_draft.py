@@ -8,6 +8,7 @@ from app.game.models import Game
 from app.player.models import Player
 from sqlalchemy.orm import Session
 from fastapi.testclient import TestClient
+from app.player.services import PlayerService
 from settings import SECRET_KEY, ALGORITHM
 
 # ==============================================================================
@@ -30,21 +31,14 @@ def setup_draft_test(client: TestClient, db_session: Session, full_game_in_db: G
         algorithm=ALGORITHM,
     )
 
-    # --- ¡¡PASO 0: EL ARREGLO!! ---
-    # Iniciar la partida para que se repartan las cartas (incluyendo el DRAFT)
     start_response = client.post(
-        "/games/start",  # (Asegúrate que esta sea tu ruta para iniciar)
+        "/games/start",  
         headers={"Authorization": f"Bearer {host_token}"}
     )
     assert start_response.status_code == 200, "El setup falló: no se pudo iniciar la partida"
-    # --- FIN DEL ARREGLO ---
 
-    # 1. Poner turno del host
     full_game_in_db.current_turn = host.id
     
-    # 2. Manejar la mano
-    # (Refrescamos 'host' para que la sesión de SQLAlchemy 
-    #  cargue las 'host.cards' que se crearon en /games/start)
     db_session.refresh(host) 
     
     hand_cards = db_session.query(Card).filter(
@@ -52,12 +46,9 @@ def setup_draft_test(client: TestClient, db_session: Session, full_game_in_db: G
     ).all()
     
     if make_hand_full:
-        # Si queremos mano llena (6) y no la tiene, nos aseguramos
-        # (Asumimos que create_deck_and_deal da 6 cartas)
         assert len(hand_cards) >= 6, f"El juego repartió {len(hand_cards)} cartas, se esperaban 6"
 
     if not make_hand_full:
-        # Si queremos espacio (5) y la mano está llena, descartamos una
         if len(hand_cards) >= 6:
             card_to_discard = hand_cards[0]
             card_to_discard.ubication = "DISCARD"
@@ -65,7 +56,6 @@ def setup_draft_test(client: TestClient, db_session: Session, full_game_in_db: G
             
     db_session.commit()
 
-    # 3. Obtener una carta válida del draft (Ahora sí va a encontrar)
     draft_card = db_session.query(Card).filter(
         Card.game_id == game_id, Card.ubication == "DRAFT"
     ).first()
@@ -74,72 +64,68 @@ def setup_draft_test(client: TestClient, db_session: Session, full_game_in_db: G
     
     return host, host_token, draft_card
 
-
 @pytest.mark.asyncio
 async def test_draw_from_draft_success(
     client: TestClient, full_game_in_db: Game, db_session: Session, monkeypatch
 ):
     """
     Prueba el caso de éxito:
-    1. Es el turno del jugador.
-    2. La mano tiene espacio (< 6 cartas).
-    3. La carta está en el draft.
-    Verifica que la carta se transfiere, el draft se repone y se notifica por WS.
+    Verifica que la carta se transfiere, el draft se repone 
+    Y AMBAS notificaciones (tomada y rellenada) se envían.
     """
-    # --- SETUP ---
     host, host_token, draft_card = setup_draft_test(client, db_session, full_game_in_db)
     game_id = full_game_in_db.id
     
-    # Buscamos la carta que debería reponer el draft
     next_deck_card = db_session.query(Card).filter(
         Card.game_id == game_id, Card.ubication == "DECK"
     ).order_by(Card.deck_order).first()
     assert next_deck_card is not None
 
-    # Mockear PlayerService (para el nombre) y WebSocket
-    mock_ws = AsyncMock()
+    mock_player = MagicMock()
+    mock_player.name = host.name
     monkeypatch.setattr(
-        "app.card.endpoints.websocket_manager.notify_card_taken_from_draft", mock_ws
+        "app.player.services.PlayerService.get_info_player", 
+        lambda s, p_id: mock_player
+    )
+
+    mock_ws_taken = AsyncMock()
+    monkeypatch.setattr(
+        "app.websocket.manager.websocket_manager.notify_card_taken_from_draft",
+        mock_ws_taken
     )
     
-    with patch("app.card.endpoints.PlayerService") as MockPlayerService:
-        mock_player_service = MockPlayerService.return_value
-        
-        # --- ¡¡AQUÍ ESTÁ EL ARREGLO!! ---
-        # Creamos un mock que SÍ tiene el atributo .name
-        mock_player = MagicMock()
-        mock_player.name = host.name
-        mock_player_service.get_info_player.return_value = mock_player
-        # --- FIN DEL ARREGLO ---
+    mock_ws_refilled = AsyncMock()
+    monkeypatch.setattr(
+        "app.websocket.manager.websocket_manager.notify_draft_refilled",
+        mock_ws_refilled
+    )
+    response = client.post(
+        "/card/get-draft",
+        json={"card_id": draft_card.id},
+        headers={"Authorization": f"Bearer {host_token}"},
+    )
 
-        # --- ACT ---
-        response = client.post(
-            "/card/get-draft",
-            json={"card_id": draft_card.id},
-            headers={"Authorization": f"Bearer {host_token}"},
-        )
-
-    # --- ASSERT ---
     assert response.status_code == 200
-    # 1. Verificar respuesta (CardOut)
+    
     response_data = response.json()
     assert response_data["id"] == draft_card.id
     assert response_data["name"] == draft_card.name
     
-    # 2. Verificar carta en BD
     db_session.refresh(draft_card)
     assert draft_card.ubication == "HAND"
     assert draft_card.player_id == host.id
     
-    # 3. Verificar reposición de draft
     db_session.refresh(next_deck_card)
     assert next_deck_card.ubication == "DRAFT"
     
-    # 4. Verificar WebSocket (Ahora sí va a matchear)
-    mock_ws.assert_called_once_with(
+    mock_ws_taken.assert_called_once_with(
         game_id, host.id, host.name, draft_card.name
     )
-
+    
+    new_card_data = [{"id": next_deck_card.id, "name": next_deck_card.name, "type": next_deck_card.type}]
+    mock_ws_refilled.assert_called_once_with(
+        game_id, new_card_data
+    )
 
 @pytest.mark.asyncio
 async def test_draw_from_draft_fail_hand_full(
@@ -148,20 +134,16 @@ async def test_draw_from_draft_fail_hand_full(
     """
     Prueba el fallo cuando la mano del jugador ya está llena (6 cartas).
     """
-    # --- SETUP ---
-    # --- ¡¡ARREGLO: Pasamos el 'client'!! ---
     host, host_token, draft_card = setup_draft_test(
         client, db_session, full_game_in_db, make_hand_full=True
     )
 
-    # --- ACT ---
     response = client.post(
         "/card/get-draft",
         json={"card_id": draft_card.id},
         headers={"Authorization": f"Bearer {host_token}"},
     )
 
-    # --- ASSERT ---
     assert response.status_code == 400
     assert response.json()["detail"] == "Hand is full"
 
@@ -173,23 +155,18 @@ async def test_draw_from_draft_fail_not_your_turn(
     """
     Prueba el fallo cuando no es el turno del jugador.
     """
-    # --- SETUP ---
-    # --- ¡¡ARREGLO: Pasamos el 'client'!! ---
     host, host_token, draft_card = setup_draft_test(client, db_session, full_game_in_db)
     
-    # Cambiamos el turno a otro jugador
     other_player = next(p for p in full_game_in_db.player if not p.is_host)
     full_game_in_db.current_turn = other_player.id
     db_session.commit()
 
-    # --- ACT ---
     response = client.post(
         "/card/get-draft",
         json={"card_id": draft_card.id},
         headers={"Authorization": f"Bearer {host_token}"},
     )
 
-    # --- ASSERT ---
     assert response.status_code == 403
     assert response.json()["detail"] == "Not your turn"
 
@@ -202,31 +179,25 @@ async def test_draw_from_draft_fail_card_not_found(
     Prueba el fallo cuando se pide un ID de carta que no existe 
     o no está en el draft (ej. una carta del mazo).
     """
-    # --- SETUP ---
-    # --- ¡¡ARREGLO: Pasamos el 'client'!! ---
     host, host_token, _ = setup_draft_test(client, db_session, full_game_in_db)
     
-    # Tomamos una carta que sabemos que está en el DECK, no en DRAFT
     deck_card = db_session.query(Card).filter(
         Card.game_id == full_game_in_db.id, Card.ubication == "DECK"
     ).first()
     assert deck_card is not None
 
-    # --- ACT (Caso 1: ID Falso) ---
     response_fake_id = client.post(
         "/card/get-draft",
         json={"card_id": 99999},
         headers={"Authorization": f"Bearer {host_token}"},
     )
     
-    # --- ACT (Caso 2: ID de carta en Deck) ---
     response_deck_card = client.post(
         "/card/get-draft",
         json={"card_id": deck_card.id},
         headers={"Authorization": f"Bearer {host_token}"},
     )
 
-    # --- ASSERT ---
     assert response_fake_id.status_code == 404
     assert response_fake_id.json()["detail"] == "Card not found in draft"
     

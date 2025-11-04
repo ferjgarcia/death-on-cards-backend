@@ -219,6 +219,19 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
+    async def notify_draft_refilled(self, game_id: int, new_cards: list):
+        """
+        Notifica a todos qué nuevas cartas rellenaron el draft.
+        'new_cards' es una lista de diccionarios de cartas (ej: [{"id": X, "name": "Y"}, ...])
+        """
+        message = {
+            "type": "draft_refilled",
+            "description": "The draft has been refilled with new cards.",
+            "game_id": game_id,
+            "new_cards": new_cards,
+        }
+        await self.broadcast_to_game(message, game_id)
+
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
         Broadcasts a message to all players in a specific game.

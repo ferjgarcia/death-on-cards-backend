@@ -16,6 +16,8 @@ from app.card.constants import (
     VALID_COMBINATIONS,
 )
 from app.card.schemas import TopDiscardsLastFiveResponse, TopDiscardItem
+from app.websocket.manager import websocket_manager
+from app.player.services import PlayerService
 
 class CardService:
     """Handles business logic related to Card entities."""
@@ -205,8 +207,7 @@ class CardService:
         
         return taken_card
 
-
-    def _refill_draft(self, game_id: int):
+    def _refill_draft(self, game_id: int) -> list[Card]: 
         """
         Función helper privada para reponer el draft.
         Toma 1 carta del DECK y la mueve a DRAFT.
@@ -218,11 +219,10 @@ class CardService:
         )
         
         if current_draft_count >= 3:
-            return  # El draft ya está lleno
+            return [] 
 
         needed = 3 - current_draft_count
 
-        # Buscamos la(s) carta(s) del tope del mazo
         new_draft_cards = (
             self._db.query(Card)
             .filter(
@@ -230,34 +230,31 @@ class CardService:
                 Card.ubication == "DECK",
                 Card.name != "Murderer escapes!",
             )
-            .order_by(Card.deck_order) # Tomamos la del tope
+            .order_by(Card.deck_order)
             .limit(needed)
             .all()
         )
 
         if not new_draft_cards:
-            # No hay más cartas en el mazo para reponer
-            return
+            return [] 
 
         for card in new_draft_cards:
             card.ubication = "DRAFT"
-            card.deck_order = None  # Ya no está en el mazo principal
+            card.deck_order = None
             self._db.add(card)
         
-        # (El commit se hará en la función principal)
-        return new_draft_cards
+        return new_draft_cards 
 
-    def add_card_from_draft_to_hand(
+    async def add_card_from_draft_to_hand( 
         self, game_id: int, player_id: int, selected_card_id: int
     ) -> Card:
         """
         Permite al jugador en turno tomar una carta del DRAFT.
+        ¡Ahora también maneja AMBAS notificaciones WS!
         """
-        # 1. Validar juego, jugador y turno
         game = self._db.query(Game).filter(Game.id == game_id).first()
         if not game:
             raise HTTPException(status_code=404, detail="Game not found")
-        
         player = (
             self._db.query(Player)
             .filter(Player.id == player_id, Player.game_id == game_id)
@@ -265,13 +262,9 @@ class CardService:
         )
         if not player:
             raise HTTPException(status_code=403, detail="Player not in this game")
-
         if game.current_turn != player_id:
             raise HTTPException(status_code=403, detail="Not your turn")
-
-        # 2. Validar la carta seleccionada
         card_to_take = self._db.get(Card, selected_card_id)
-        
         if (
             not card_to_take 
             or card_to_take.game_id != game_id 
@@ -279,17 +272,23 @@ class CardService:
         ):
             raise HTTPException(status_code=404, detail="Card not found in draft")
             
-        # 3. Mover la carta a la mano
         taken_card = self._transfer_card_to_hand(player, card_to_take)
         
-        # --- ¡¡EL ARREGLO!! ---
-        # Forzamos a la BD a registrar que la carta
-        # YA NO ESTÁ en el draft ANTES de contar.
+        player_service = PlayerService(self._db)
+        player_name = player_service.get_info_player(player_id).name
+
+        await websocket_manager.notify_card_taken_from_draft( 
+            game_id, player_id, player_name, taken_card.name
+        )
         self._db.flush()
         
-        # 4. Reponer el draft
-        # (Ahora _refill_draft contará 2 cartas y funcionará)
-        self._refill_draft(game_id)
+        refilled_cards = self._refill_draft(game_id)
+        
+        if refilled_cards:
+            new_cards_data = [
+                {"id": c.id, "name": c.name, "type": c.type} for c in refilled_cards 
+            ]
+            await websocket_manager.notify_draft_refilled(game_id, new_cards_data) 
         
         self._db.commit()
         return taken_card
