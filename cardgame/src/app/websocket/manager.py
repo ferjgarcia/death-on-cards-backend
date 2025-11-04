@@ -225,8 +225,8 @@ class GameWebSocketManager:
         'new_cards' es una lista de diccionarios de cartas (ej: [{"id": X, "name": "Y"}, ...])
         """
         message = {
-            "type": "draft_refilled",
-            "description": "The draft has been refilled with new cards.",
+            "type": "notify",
+            "description": "draft_refilled",
             "game_id": game_id,
             "new_cards": new_cards,
         }
