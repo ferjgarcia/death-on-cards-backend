@@ -75,8 +75,20 @@ class LookIntoAshesRequest(BaseModel):
     card_event_id: int
     
 class RevealSecretCardRequest(BaseModel):
-    """Model to hold the index of the card to reveal from the secret hand."""
-    card_index: int
+    """Model to hold the target player and card index to reveal."""
+    target_player_id: int  # ID del jugador al que le vamos a revelar una carta
+    card_index: int  # Índice de la carta secreta que vamos a revelar 
+
+
+class TransferRevealedSecretRequest(BaseModel):
+    """
+    Model for 'And Then There Was One More' event.
+    Transfers a revealed secret card to another player's secrets (face down).
+    """
+    card_event_id: int  # ID de la carta de evento que se está jugando
+    source_player_id: int  # ID del jugador de quien se toma la carta revelada
+    revealed_card_index: int  # Índice de la carta revelada que se va a transferir
+    target_player_id: int  # ID del jugador que recibirá la carta en sus secretos 
 
 
 

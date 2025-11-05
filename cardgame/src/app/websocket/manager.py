@@ -191,6 +191,66 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
+    async def notify_reveal_secret(
+        self, game_id: int, player_id: int, player_name: str, card_name: str,
+        target_player_id: int = None, target_player_name: str = None,
+        card_index: int = None
+    ):
+        """
+        Notify all players that a player has revealed a secret card.
+        Includes card_index to help frontend update the correct card.
+        """
+        message = {
+            "type": "notify",
+            "description": "reveal_secret",
+            "player_id": player_id,
+            "player_name": player_name,
+            "card_name": card_name,
+            "target_player_id": target_player_id,
+            "target_player_name": target_player_name,
+            "card_index": card_index,
+        }
+        await self.broadcast_to_game(message, game_id)
+
+    async def notify_transfer_revealed_secret(
+        self,
+        game_id: int,
+        player_id: int,
+        player_name: str,
+        source_player_id: int,
+        source_player_name: str,
+        target_player_id: int,
+        target_player_name: str,
+        card_name: str,
+        card_index: int
+    ):
+        """
+        Notify all players that a revealed secret card has been transferred.
+        Event: 'And Then There Was One More'
+        Args:
+            game_id: ID del juego
+            player_id: ID del jugador que jugó el evento
+            player_name: Nombre del jugador que jugó el evento
+            source_player_id: ID del jugador de quien se tomó la carta
+            source_player_name: Nombre del jugador de quien se tomó la carta
+            target_player_id: ID del jugador que recibe la carta
+            target_player_name: Nombre del jugador que recibe la carta
+            card_name: Nombre de la carta transferida
+            card_index: Índice de la carta en las secretas del origen
+        """
+        message = {
+            "type": "notify",
+            "description": "transfer_revealed_secret",
+            "player_id": player_id,
+            "player_name": player_name,
+            "source_player_id": source_player_id,
+            "source_player_name": source_player_name,
+            "target_player_id": target_player_id,
+            "target_player_name": target_player_name,
+            "card_name": card_name,
+            "card_index": card_index
+        }
+        await self.broadcast_to_game(message, game_id)
 
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
