@@ -160,16 +160,16 @@ class CardService:
         if not player:
             raise HTTPException(status_code=403, detail="Player not in this game")
 
-        #if game.current_turn != player_id:
-        #    raise HTTPException(status_code=403, detail="Not your turn")
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
 
         card_event = (
             self._db.query(Card)
             .filter(Card.id == card_event_id, Card.player_id == player_id, Card.ubication == "HAND")
             .first()
         )
-        if not card_event or card_event.name != "Look into the ashes":
-            raise HTTPException(status_code=400, detail="Invalid event card")
+        #if not card_event or card_event.name != "Look into the ashes":
+        #    raise HTTPException(status_code=400, detail="Invalid event card")
 
         top_5_ids = [
             c.id for c in self._db.query(Card.id)
