@@ -191,7 +191,74 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
-
+    async def notify_reveal_secret(
+        self, game_id: int, player_id: int, player_name: str, card_name: str,
+        target_player_id: int = None, target_player_name: str = None,
+        card_index: int = None
+    ):
+        """
+        Notify all players that a player has revealed a secret card.
+        Includes card_index to help frontend update the correct card.
+        """
+        message = {
+            "type": "notify",
+            "description": "reveal_secret",
+            "player_id": player_id,
+            "player_name": player_name,
+            "card_name": card_name,
+            "target_player_id": target_player_id,
+            "target_player_name": target_player_name,
+            "card_index": card_index,
+        }
+        await self.broadcast_to_game(message, game_id)
+        
+    async def send_to_player(self, message: dict, game_id: int, player_id: int):
+        """Envía un mensaje privado a un jugador específico."""
+        # Lógica de envío privado real
+        print(f"PRIVADO a Jugador {player_id} en Juego {game_id}: {message['type']}")
+        pass
+        
+    async def notify_private_forced_choice(self, game_id: int, target_player_id: int):
+        """
+        Envía un mensaje PRIVADO al jugador TARGET (P2) para indicarle que debe
+        seleccionar una carta secreta para revelar.
+        """
+        message = {
+            "type": "ACTION_REQUIRED",
+            "action_id": "SELECT_SECRET_TO_REVEAL",
+            "message": "Fuiste obligado a revelar un secreto. Por favor, selecciona una de tus cartas.",
+        }
+        await self.send_to_player(message, game_id, target_player_id) 
+        
+    async def notify_forced_secret_reveal(
+        self,
+        game_id: int,
+        forcing_player_name: str,        # Nombre de P1 (quien jugó la carta)
+        revealing_player_id: int,        # ID de P2 (quien fue forzado/el actor)
+        revealing_player_name: str,
+        revealed_card_name: str,
+        card_index: int,
+    ):
+        """
+        Envía un mensaje PÚBLICO (BROADCAST) informando la revelación forzada,
+        incluyendo el contexto del jugador que forzó la acción.
+        """
+        message = {
+            "type": "SECRET_REVEALED",
+            "description": "forced_secret_reveal",
+            
+            # Contexto para el log de la partida
+            "forcing_player_name": forcing_player_name, 
+            
+            # Datos de P2 y la carta
+            "revealing_player_id": revealing_player_id, 
+            "revealing_player_name": revealing_player_name,
+            "revealed_card_name": revealed_card_name,
+            "card_index": card_index, 
+            "is_forced": True, # Indica que fue una acción forzada
+        }
+        await self.broadcast_to_game(message, game_id)
+        
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
         Broadcasts a message to all players in a specific game.

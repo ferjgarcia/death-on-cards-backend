@@ -75,8 +75,9 @@ class LookIntoAshesRequest(BaseModel):
     card_event_id: int
     
 class RevealSecretCardRequest(BaseModel):
-    """Model to hold the index of the card to reveal from the secret hand."""
-    card_index: int
+    """Model to hold the target player and card index to reveal."""
+    target_player_id: int  
+    card_index: int  
 
 
 
