@@ -165,7 +165,7 @@ class CardService:
 
         card_event = (
             self._db.query(Card)
-            .filter(Card.id == card_event_id, Card.player_id == player_id)
+            .filter(Card.id == card_event_id)
             .first()
         )
 
