@@ -165,11 +165,9 @@ class CardService:
 
         card_event = (
             self._db.query(Card)
-            .filter(Card.id == card_event_id, Card.player_id == player_id, Card.ubication == "HAND")
+            .filter(Card.id == card_event_id, Card.player_id == player_id)
             .first()
         )
-        #if not card_event or card_event.name != "Look into the ashes":
-        #    raise HTTPException(status_code=400, detail="Invalid event card")
 
         top_5_ids = [
             c.id for c in self._db.query(Card.id)
