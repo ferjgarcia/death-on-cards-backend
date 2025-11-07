@@ -21,6 +21,7 @@ from app.card.schemas import (
     LookIntoAshesRequest,
     TopDiscardsLastFiveResponse,
     DraftCardRequest,
+    EarlyTrainRequest,
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -318,6 +319,38 @@ async def draw_from_draft(
         raise HTTPException(status_code=401, detail="Invalid token")
     except Exception as e:
         logger.error(f"Error drawing from draft: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Internal error: {str(e)}"
+        )
+
+@card_router.post("/event/early-train")
+async def play_early_train(
+    request: EarlyTrainRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        card_service = CardService(db)
+        
+        # La función de servicio ahora es async
+        result = await card_service.play_early_train_to_paddington(
+            game_id,
+            player_id,
+            request.card_event_id
+        )
+        
+        return {"detail": f"{result['moved_cards']} cards moved to discard."}
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        logger.error(f"Error playing Early Train: {e}")
         raise HTTPException(
             status_code=500, detail=f"Internal error: {str(e)}"
         )

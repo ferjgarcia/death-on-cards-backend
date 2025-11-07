@@ -90,3 +90,6 @@ class TopDiscardsLastFiveResponse(BaseModel):
 
 class DraftCardRequest(BaseModel):
     card_id: int
+
+class EarlyTrainRequest(BaseModel):
+    card_event_id: int

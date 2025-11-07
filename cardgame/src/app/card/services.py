@@ -813,3 +813,109 @@ class CardService:
         self._db.commit()
 
         return stolen_cards
+
+    async def play_early_train_to_paddington(
+        self, game_id: int, player_id: int, card_event_id: int
+    ):
+        """
+        Permite a CUALQUIER jugador jugar "Early Train To Paddington".
+        Mueve la carta de evento y HASTA 6 cartas del mazo al descarte.
+        No mueve la carta "Murderer escapes!".
+        """
+        # 1. Validaciones (Juego, Jugador, Turno)
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+            
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(status_code=403, detail="Player not in this game")
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        # 2. ¡YA NO VALIDAMOS EL ROL! (Tu Corrección 1)
+
+        # 3. Validar la carta de evento
+        card_event = self._db.query(Card).filter(
+            Card.id == card_event_id, 
+            Card.player_id == player_id, 
+            Card.ubication == "HAND"
+        ).first()
+        
+        if not card_event or card_event.name != "Early train to paddington": 
+            raise HTTPException(status_code=400, detail="Invalid event card")
+
+        # 4. Obtener HASTA 6 cartas del DECK (Tu Corrección 2)
+        cards_to_move = (
+            self._db.query(Card)
+            .filter(
+                Card.game_id == game_id,
+                Card.ubication == "DECK",
+                Card.name != "Murderer escapes!", # (Esto ya estaba bien)
+            )
+            .order_by(Card.deck_order)
+            .limit(6) # (Esto toma 6, o 5, o 4... o 0, si no hay)
+            .all()
+        )
+        
+        # ¡YA NO LANZAMOS ERROR SI HAY MENOS DE 6! (Tu Corrección 2)
+        
+        # 5. Preparar el descarte (Apagamos la visibilidad del tope actual)
+        self._db.query(Card).filter(
+            Card.game_id == game_id,
+            Card.ubication == "DISCARD",
+            Card.is_visible == True,
+        ).update({Card.is_visible: False}, synchronize_session="fetch")
+
+        # 6. Obtener el orden de descarte
+        max_order = (
+            self._db.query(func.max(Card.discard_order))
+            .filter(Card.game_id == game_id)
+            .scalar() or 0
+        )
+        
+        # 7. Mover la carta de evento (primero)
+        next_discard_order = max_order + 1
+        card_event.ubication = "DISCARD"
+        card_event.player_id = None
+        card_event.discard_order = next_discard_order
+        card_event.is_visible = False # Por defecto no es visible
+        self._db.add(card_event)
+        
+        # 8. Mover las 0-6 cartas del DECK (después)
+        if cards_to_move:
+            for card in cards_to_move:
+                next_discard_order += 1
+                card.ubication = "DISCARD"
+                card.player_id = None
+                card.deck_order = None
+                card.discard_order = next_discard_order
+                card.is_visible = False
+                self._db.add(card)
+
+            # 9. Hacer visible la ÚLTIMA carta movida (el nuevo tope)
+            cards_to_move[-1].is_visible = True
+        
+        else:
+            # (Edge Case) Si no se movió NINGUNA carta (mazo vacío),
+            # la CARTA DE EVENTO es el nuevo tope y debe ser visible.
+            card_event.is_visible = True
+        
+        # 10. Notificar
+        player_service = PlayerService(self._db)
+        player_name = player_service.get_info_player(player_id).name
+        
+        num_moved = len(cards_to_move) # Usamos la cantidad real
+        
+        await websocket_manager.notify_early_train_to_paddington(
+            game_id, player_id, player_name, num_moved
+        )
+        
+        self._db.commit()
+        
+        return {"moved_cards": num_moved}

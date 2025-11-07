@@ -232,6 +232,21 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
+    async def notify_early_train_to_paddington(
+        self, game_id: int, player_id: int, player_name: str, amount: int
+    ):
+        """
+        Notifica que se jugó "Early Train To Paddington" y [amount] cartas se movieron.
+        """
+        message = {
+            "type": "notify",
+            "description": "early_train_to_paddington",
+            "player_id": player_id,
+            "player_name": player_name,
+            "amount": amount,
+        }
+        await self.broadcast_to_game(message, game_id)
+
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
         Broadcasts a message to all players in a specific game.
