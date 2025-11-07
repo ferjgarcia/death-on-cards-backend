@@ -212,6 +212,28 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
+    async def notify_hide_secret(
+        self, game_id: int, player_id: int, player_name: str, card_name: str,
+        target_player_id: int = None, target_player_name: str = None,
+        card_index: int = None
+    ):
+        """
+        Notify all players that a player has hidden a revealed secret card.
+        Set: 'Parker Pyne'
+        Includes card_index to help frontend update the correct card.
+        """
+        message = {
+            "type": "notify",
+            "description": "hide_secret",
+            "player_id": player_id,
+            "player_name": player_name,
+            "card_name": card_name,
+            "target_player_id": target_player_id,
+            "target_player_name": target_player_name,
+            "card_index": card_index,
+        }
+        await self.broadcast_to_game(message, game_id)
+
     async def notify_transfer_revealed_secret(
         self,
         game_id: int,

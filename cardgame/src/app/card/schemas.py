@@ -91,6 +91,14 @@ class TransferRevealedSecretRequest(BaseModel):
     target_player_id: int  # ID del jugador que recibirá la carta en sus secretos 
 
 
+class HideSecretCardRequest(BaseModel):
+    """
+    Model for 'Parker Pyne' detective set.
+    Hides a revealed secret card (makes it secret again).
+    """
+    target_player_id: int  # ID del jugador cuya carta se va a ocultar
+    card_index: int  # Índice de la carta revelada que se va a ocultar
+
 
 class TopDiscardItem(BaseModel):
     """Model for a single item in the top discard list."""
