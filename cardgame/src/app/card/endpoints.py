@@ -336,7 +336,6 @@ async def play_early_train(
 
         card_service = CardService(db)
         
-        # La función de servicio ahora es async
         result = await card_service.play_early_train_to_paddington(
             game_id,
             player_id,
