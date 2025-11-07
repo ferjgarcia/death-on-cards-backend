@@ -247,6 +247,22 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
+    async def notify_added_to_set(
+        self, game_id: int, player_id: int, player_name: str, card_name: str, set_id: int
+    ):
+        """
+        Notifica que un jugador añadió una carta a un set existente.
+        """
+        message = {
+            "type": "notify",
+            "description": "added_to_set",
+            "player_id": player_id,
+            "player_name": player_name,
+            "card_name": card_name,
+            "set_id": set_id,
+        }
+        await self.broadcast_to_game(message, game_id)
+        
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
         Broadcasts a message to all players in a specific game.

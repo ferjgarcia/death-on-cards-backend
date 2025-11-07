@@ -904,3 +904,94 @@ class CardService:
         self._db.commit()
         
         return {"moved_cards": num_moved}
+    
+    async def add_to_set(
+        self, game_id: int, player_id: int, card_id: int, set_id: int
+    ) -> Card:
+        """
+        Añade una carta (Detective o Adriane OLiver) de la mano del jugador
+        a uno de sus sets ya existentes.
+        """
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+            
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(status_code=403, detail="Player not in this game")
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        card_to_add = self._db.query(Card).filter(
+            Card.id == card_id, 
+            Card.player_id == player_id, 
+            Card.ubication == "HAND"
+        ).first()
+        
+        if not card_to_add:
+            raise HTTPException(status_code=404, detail="Card not found in your hand")
+
+        if card_to_add.name == "Harley Quin Wildcard":
+            raise HTTPException(
+                status_code=400, 
+                detail="Cannot add a Harley Quin Wildcard to an existing set"
+            )
+
+        target_set_cards = self._db.query(Card).filter(
+            Card.game_id == game_id,
+            Card.player_id == player_id, 
+            Card.set_id == set_id,
+            Card.ubication == "SET"
+        ).all()
+        
+        if not target_set_cards:
+            raise HTTPException(status_code=404, detail="Set not found or does not belong to you")
+
+        principal_detective_name = None
+        for card in target_set_cards:
+            if card.name != "Harley Quin Wildcard":
+                principal_detective_name = card.name
+                break
+        
+        if not principal_detective_name:
+            raise HTTPException(status_code=500, detail="Set has no principal detective")
+
+        card_to_add_name = card_to_add.name
+        is_valid_add = False
+
+        if card_to_add_name == "Adriane OLiver":
+            is_valid_add = True
+
+        beresford_names = {"Tommy Beresford", "Tuppence Beresford"}
+        if principal_detective_name in beresford_names:
+            if card_to_add_name in beresford_names:
+                is_valid_add = True
+
+        elif card_to_add_name == principal_detective_name:
+            is_valid_add = True
+
+        if not is_valid_add:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"Cannot add '{card_to_add_name}' to a set of '{principal_detective_name}'"
+            )
+
+        card_to_add.ubication = "SET"
+        card_to_add.set_id = set_id
+        card_to_add.is_visible = True
+        self._db.add(card_to_add)
+        
+        player_service = PlayerService(self._db)
+        player_name = player_service.get_info_player(player_id).name
+        
+        await websocket_manager.notify_added_to_set(
+            game_id, player_id, player_name, card_to_add.name, set_id
+        )
+        
+        self._db.commit()
+        return card_to_add

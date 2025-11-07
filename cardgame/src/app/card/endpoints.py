@@ -22,6 +22,7 @@ from app.card.schemas import (
     TopDiscardsLastFiveResponse,
     DraftCardRequest,
     EarlyTrainRequest,
+    AddToSetRequest,
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -350,6 +351,38 @@ async def play_early_train(
         raise HTTPException(status_code=401, detail="Invalid token")
     except Exception as e:
         logger.error(f"Error playing Early Train: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Internal error: {str(e)}"
+        )
+
+@card_router.post("/set/add-card", response_model=CardOut)
+async def add_to_set_endpoint(
+    request: AddToSetRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        card_service = CardService(db)
+        
+        added_card = await card_service.add_to_set(
+            game_id,
+            player_id,
+            request.card_id,
+            request.set_id
+        )
+
+        return added_card
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        logger.error(f"Error adding to set: {e}")
         raise HTTPException(
             status_code=500, detail=f"Internal error: {str(e)}"
         )

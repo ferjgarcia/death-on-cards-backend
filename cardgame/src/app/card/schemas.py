@@ -93,3 +93,7 @@ class DraftCardRequest(BaseModel):
 
 class EarlyTrainRequest(BaseModel):
     card_event_id: int
+
+class AddToSetRequest(BaseModel):
+    card_id: int 
+    set_id: int
