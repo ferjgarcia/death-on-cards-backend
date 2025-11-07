@@ -336,6 +336,13 @@ async def delay_escape(
             game_id, player_id, delay_request.card_event_id
         )
 
+        player_service = PlayerService(db)
+        player = player_service.get_info_player(player_id)
+
+        await websocket_manager.notify_delay_escape(
+            game_id, player_id, player.name
+        )
+
         return {"delayed_cards": delayed_cards}
 
     except HTTPException as e:
@@ -345,7 +352,7 @@ async def delay_escape(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
         )
     except Exception as e:
-        logger.error(f"Error playing Delay Escape: {e}")
+        logger.error(f"Error playing Delay the murderer's escape: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Internal error: {str(e)}",
