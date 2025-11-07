@@ -689,7 +689,7 @@ class CardService:
         )
         if not revealer:
             raise HTTPException(
-                status_code=403, detail="Revealer player not in this game"
+                 status_code=403, detail="Revealer player not in this game"
             )
         
         # 3. Verificar que el jugador objetivo existe y pertenece al juego
@@ -718,7 +718,7 @@ class CardService:
 
         # 5. Actualizar el estado de la carta
         card_to_reveal.is_visible = True
-        card_to_reveal.hand_secret_order = None  # Anular el orden de mano al ser revelada
+        # card_to_reveal.hand_secret_order = None  # Anular el orden de mano al ser revelada
         
         self._db.add(card_to_reveal)
         self._db.commit()

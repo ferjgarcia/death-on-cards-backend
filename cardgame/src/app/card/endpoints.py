@@ -21,6 +21,7 @@ from app.card.schemas import (
     LookIntoAshesRequest,
     TopDiscardsLastFiveResponse,
     RevealSecretCardRequest,
+    RevealSecretCardResponse,
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -275,7 +276,7 @@ async def look_into_ashes_endpoint(
         )
         
 @card_router.post(
-    "/event/reveal-secret", response_model=CardOut
+    "/event/reveal-secret", response_model=RevealSecretCardResponse
 )
 async def reveal_secret_card_endpoint(
     reveal_request: RevealSecretCardRequest,
@@ -300,9 +301,13 @@ async def reveal_secret_card_endpoint(
 
         target_player_id = reveal_request.target_player_id
         card_index = reveal_request.card_index
+        # set_player_id = reveal_request.set_player_id
 
         # 2. Llamar al servicio para la lógica del juego
         card_service = CardService(db)
+        
+        # if (card_service.played_set(game_id, set_player_id)) VALIDAR QUE SE HAYA JUGADO EL SET
+        
         revealed_card = card_service.reveal_secret_card(
             game_id=game_id, 
             revealer_player_id=revealer_player_id,
@@ -327,7 +332,10 @@ async def reveal_secret_card_endpoint(
         )
         
         # 5. Devolver la carta revelada
-        return revealed_card
+        return {
+            "revealed_card": revealed_card,
+            "target_player_id": target_player_id,
+        }
 
     except HTTPException as e:
         raise e
@@ -382,74 +390,4 @@ def get_secret_cards_by_player(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error",
-        )
-
-@card_router.post(
-    "/event/reveal-own-secret", response_model=CardOut
-)
-async def reveal_forced_secret_card_endpoint(
-    reveal_request: RevealSecretCardRequest,
-    db: Session = Depends(get_db),
-    token: str = Depends(oauth2_scheme),
-):
-    """
-    Endpoint para que el jugador forzado revele una carta secreta.
-    El token pertenece al jugador que ejecuta la acción (Revealer).
-    """
-    try:
-        # Obtener datos del jugador que está actuando (Revealer)
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        # ESTE ES EL ACTOR, SIEMPRE DEL TOKEN
-        revealer_player_id = int(payload.get("sub"))
-        game_id = payload.get("game_id")
-        
-        if not game_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, 
-                detail="Game ID not found in token payload"
-            )
-        
-        # ESTE ES EL JUGADOR CUYA CARTA ES REVELADA
-        target_player_id = reveal_request.target_player_id
-        card_index = reveal_request.card_index
-
-        # Llamar al servicio para la lógica del juego
-        card_service = CardService(db)
-        revealed_card = card_service.reveal_secret_card(
-            game_id=game_id, 
-            revealer_player_id=revealer_player_id, # Quien ejecuta la acción
-            target_player_id=target_player_id,    # Quien revela la carta
-            card_index=card_index
-        )
-        
-        # Obtener los nombres de los jugadores para la notificación
-        player_service = PlayerService(db)
-        revealer = player_service.get_info_player(revealer_player_id)
-        target = player_service.get_info_player(target_player_id)
-
-        # Notificar a todos los jugadores sobre la revelación
-        await websocket_manager.notify_reveal_secret(
-            game_id=game_id,
-            player_id=revealer_player_id,
-            player_name=revealer.name,
-            card_name=revealed_card.name,
-            target_player_id=target_player_id,
-            target_player_name=target.name,
-            card_index=card_index,
-            is_forced_reveal=True
-        )
-        
-        return revealed_card
-
-    except HTTPException as e:
-        raise e
-    except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
-        )
-    except Exception as e:
-        logger.error(f"Error revealing forced secret card: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Internal error: {str(e)}",
         )
