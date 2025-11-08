@@ -191,6 +191,30 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
+    async def notify_card_sent(
+        self, game_id: int, sender_id: int, sender_name: str,
+        receiver_id: int, receiver_name: str, card_id: int, card_name: str
+    ):
+        """
+        Notify all players that a card has been sent from one player to another.
+        """
+        message = {
+            "type": "notify",
+            "description": "card_sent",
+            "sender": {
+                "id": sender_id,
+                "name": sender_name
+            },
+            "receiver": {
+                "id": receiver_id,
+                "name": receiver_name
+            },
+            "card": {
+                "id": card_id,
+                "name": card_name
+            }
+        }
+        await self.broadcast_to_game(message, game_id)
 
     async def broadcast_to_game(self, message: Any, game_id: int):
         """

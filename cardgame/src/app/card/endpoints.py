@@ -293,7 +293,21 @@ async def send_card(
             send_card_request.card_id,
             send_card_request.target_player_id
         )
-
+        
+        player_service = PlayerService(db)
+        sender = player_service.get_info_player(player_id)
+        receiver = player_service.get_info_player(send_card_request.target_player_id)
+    
+        await websocket_manager.notify_card_sent(
+            game_id=game_id,
+            sender_id=sender.id,
+            sender_name=sender.name,
+            receiver_id=receiver.id,
+            receiver_name=receiver.name,
+            card_id=sent_card.id,
+            card_name=sent_card.name,
+        )
+        
         return {"sent_card": sent_card}
 
     except HTTPException as e:
