@@ -26,6 +26,9 @@ from app.card.schemas import (
     SendCardResponse,
     TransferRevealedSecretRequest,
     HideSecretCardRequest,
+    DraftCardRequest,
+    EarlyTrainRequest,
+    AddToSetRequest,
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -91,7 +94,6 @@ def get_cards_by_player(
     token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
 ):
     """Obtiene SOLO las cartas en mano de un jugador específico."""
-
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         player_id = int(payload.get("sub"))
@@ -100,7 +102,6 @@ def get_cards_by_player(
             .filter(Card.player_id == player_id, Card.ubication == "HAND")
             .all()
         )
-
         return cards_in_hand
     except jwt.JWTError:
         raise HTTPException(
@@ -117,18 +118,13 @@ def get_cards_by_player(
 @card_router.get("/cards/{game_id}", response_model=List[CardOut])
 def get_cards_by_game(game_id: int, db: Session = Depends(get_db)):
     """Obtiene TODAS las cartas de una partida."""
-
-    # Validación 404
     game = db.query(Game).filter(Game.id == game_id).first()
     if not game:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Game with id {game_id} not found",
         )
-
     cards = db.query(Card).filter(Card.game_id == game_id).all()
-
-    # FastAPI/Pydantic usa CardOut para convertir los objetos SQLAlchemy a JSON
     return cards
 
 
@@ -143,21 +139,15 @@ async def discard_card(
         player_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
         cards_id = discard_request.cards_id
-
         card_service = CardService(db)
         discard_card = card_service.discard_card(game_id, player_id, cards_id)
-
         player_service = PlayerService(db)
         player = player_service.get_info_player(player_id)
-
         amount = len(discard_card)
-
         await websocket_manager.notify_cards_discard(
             game_id, player_id, player.name, amount
         )
-
         return {"discarded_cards": discard_card}
-
     except HTTPException as e:
         raise e
     except JWTError:
@@ -169,7 +159,7 @@ async def discard_card(
         )
 
 
-@card_router.post("/set")  # , response_model=SetResponse
+@card_router.post("/set")
 async def play_set(
     set_request: SetRequest,
     db: Session = Depends(get_db),
@@ -180,21 +170,14 @@ async def play_set(
         player_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
         cards_id = set_request.cards_id
-
         card_service = CardService(db)
         play_set = card_service.play_set(game_id, player_id, cards_id)
-
         player_service = PlayerService(db)
         player = player_service.get_info_player(player_id)
-
         amount = len(play_set)
-
         await websocket_manager.notify_play_set(
             game_id, player_id, player.name, amount
         )
-
-        # return {"set": play_set}
-
     except HTTPException as e:
         raise e
     except JWTError:
@@ -218,23 +201,17 @@ async def steal_set(
         game_id = payload.get("game_id")
         cards_id = steal_request.cards_id
         card_event_id = steal_request.card_event_id
-
         card_service = CardService(db)
         stolen_cards = card_service.steal_set(
             game_id, player_id, cards_id, card_event_id
         )
-
         player_service = PlayerService(db)
         player = player_service.get_info_player(player_id)
-
         amount = len(stolen_cards)
-
         await websocket_manager.notify_stolen_set(
             game_id, player_id, player.name, amount
         )
-
         return {"stolen_cards": stolen_cards}
-
     except HTTPException as e:
         raise e
     except JWTError:
@@ -245,9 +222,9 @@ async def steal_set(
             status_code=500, detail=f"Internal error: {str(e)}"
         )
 
-
 @card_router.post(
-    "/event/last-five-discard", response_model=TopDiscardsLastFiveResponse
+    "/event/last-five-discard", 
+    response_model=TopDiscardsLastFiveResponse 
 )
 async def look_into_ashes_endpoint(
     ashes_request: LookIntoAshesRequest,
@@ -258,14 +235,30 @@ async def look_into_ashes_endpoint(
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         player_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
-
         card_service = CardService(db)
-        top_discards = card_service.look_into_the_ashes_event(
-            game_id, player_id, ashes_request.card_event_id
-        )
+        
+        if ashes_request.selected_card_id is None:
+            top_discards = card_service.look_into_the_ashes_event(
+                game_id, player_id, ashes_request.card_event_id
+            )
+            return top_discards
+        
+        else:
+            player_service = PlayerService(db)
+            player = player_service.get_info_player(player_id)
+            
+            taken_card = card_service.add_card_from_discard_to_hand(
+                game_id, 
+                player_id, 
+                ashes_request.card_event_id, 
+                ashes_request.selected_card_id
+            )
+            
+            await websocket_manager.notify_card_taken_from_discard(
+                game_id, player_id, player.name, taken_card.name
+            )
 
-        return top_discards
-
+            return TopDiscardsLastFiveResponse(top_discards=[])
     except HTTPException as e:
         raise e
     except JWTError:
@@ -278,7 +271,7 @@ async def look_into_ashes_endpoint(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Internal error: {str(e)}",
         )
-        
+
 @card_router.post(
     "/event/reveal-secret", response_model=RevealSecretCardResponse
 )
@@ -292,7 +285,6 @@ async def reveal_secret_card_endpoint(
     Se usa cuando se juega un set de Poirot o Marple.
     """
     try:
-        # 1. Obtener datos del jugador al q le vamos a revelar una carta
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         revealer_player_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
@@ -305,12 +297,8 @@ async def reveal_secret_card_endpoint(
 
         target_player_id = reveal_request.target_player_id
         card_index = reveal_request.card_index
-        # set_player_id = reveal_request.set_player_id
-
-        # 2. Llamar al servicio para la lógica del juego
-        card_service = CardService(db)
         
-        # if (card_service.played_set(game_id, set_player_id)) VALIDAR QUE SE HAYA JUGADO EL SET
+        card_service = CardService(db)
         
         revealed_card = card_service.reveal_secret_card(
             game_id=game_id, 
@@ -319,12 +307,10 @@ async def reveal_secret_card_endpoint(
             card_index=card_index
         )
         
-        # 3. Obtener los nombres de los jugadores para la notificación
         player_service = PlayerService(db)
         revealer = player_service.get_info_player(revealer_player_id)
         target = player_service.get_info_player(target_player_id)
 
-        # 4. Notificar a todos los jugadores sobre la revelación
         await websocket_manager.notify_reveal_secret(
             game_id=game_id,
             player_id=revealer_player_id,
@@ -335,12 +321,10 @@ async def reveal_secret_card_endpoint(
             card_index=card_index
         )
         
-        # 5. Devolver la carta revelada
         return {
             "revealed_card": revealed_card,
             "target_player_id": target_player_id,
         }
-
     except HTTPException as e:
         raise e
     except JWTError:
@@ -368,7 +352,6 @@ async def hide_secret_card_endpoint(
     Se usa cuando se juega un set de Parker Pyne.
     """
     try:
-        # 1. Obtener datos del jugador que juega el set
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         player_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
@@ -382,7 +365,6 @@ async def hide_secret_card_endpoint(
         target_player_id = hide_request.target_player_id
         card_index = hide_request.card_index
 
-        # 2. Llamar al servicio para la lógica del juego
         card_service = CardService(db)
         hidden_card = card_service.hide_secret_card(
             game_id=game_id, 
@@ -391,12 +373,10 @@ async def hide_secret_card_endpoint(
             card_index=card_index
         )
         
-        # 3. Obtener los nombres de los jugadores para la notificación
         player_service = PlayerService(db)
         player = player_service.get_info_player(player_id)
         target = player_service.get_info_player(target_player_id)
 
-        # 4. Notificar a todos los jugadores sobre la ocultación del secreto
         await websocket_manager.notify_hide_secret(
             game_id=game_id,
             player_id=player_id,
@@ -407,9 +387,7 @@ async def hide_secret_card_endpoint(
             card_index=card_index
         )
         
-        # 5. Devolver la carta ocultada
         return hidden_card
-
     except HTTPException as e:
         raise e
     except JWTError:
@@ -429,7 +407,6 @@ def get_secret_cards_by_player(
     token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
 ):
     """Obtiene las cartas secretas de un jugador específico."""
-
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         player_id = int(payload.get("sub"))
@@ -440,8 +417,7 @@ def get_secret_cards_by_player(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Game ID not found in token payload"
             )
-
-        # Obtener las cartas secretas ordenadas por hand_secret_order
+            
         secret_cards = (
             db.query(Card)
             .filter(
@@ -451,14 +427,18 @@ def get_secret_cards_by_player(
             .order_by(Card.hand_secret_order)
             .all()
         )
-
         return secret_cards
     except jwt.JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication credentials",
         )
-
+    except Exception as e:
+        logger.error(f"Error getting secret cards: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error",
+        )
 
 @card_router.post("/event/transfer-revealed-secret", response_model=CardOut)
 async def transfer_revealed_secret_endpoint(
@@ -472,7 +452,6 @@ async def transfer_revealed_secret_endpoint(
     Tambien corresponde al requerimiento de "Robar Secreto"
     """
     try:
-        # 1. Obtener datos del jugador que juega el evento
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         player_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
@@ -483,7 +462,6 @@ async def transfer_revealed_secret_endpoint(
                 detail="Game ID not found in token payload"
             )
         
-        # 2. Extraer datos del request
         card_event_id = transfer_request.card_event_id
         source_player_id = transfer_request.source_player_id
         revealed_card_index = transfer_request.revealed_card_index
@@ -492,7 +470,6 @@ async def transfer_revealed_secret_endpoint(
         logger.info(f"Transfer secret: player={player_id}, source={source_player_id}, "
                    f"index={revealed_card_index}, target={target_player_id}")
         
-        # 3. Llamar al service para trasferir la carta
         card_service = CardService(db)
         transferred_card = card_service.transfer_revealed_secret(
             game_id=game_id,
@@ -503,13 +480,11 @@ async def transfer_revealed_secret_endpoint(
             target_player_id=target_player_id
         )
         
-        # 4. Obtener nombres de jugadores para la notificación
         player_service = PlayerService(db)
         player_info = player_service.get_info_player(player_id)
         source_info = player_service.get_info_player(source_player_id)
         target_info = player_service.get_info_player(target_player_id)
         
-        # 5. Notificar a todos los jugadores sobre la transferencia
         await websocket_manager.notify_transfer_revealed_secret(
             game_id=game_id,
             player_id=player_id,
@@ -522,9 +497,7 @@ async def transfer_revealed_secret_endpoint(
             card_index=revealed_card_index
         )
         
-        # 6. Devolver la carta transferida
         return transferred_card
-        
     except HTTPException as e:
         raise e
     except JWTError:
@@ -538,12 +511,6 @@ async def transfer_revealed_secret_endpoint(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Internal error: {str(e)}"
         )
-    except Exception as e:
-        logger.error(f"Error getting secret cards: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Internal server error",
-        )
 
 @card_router.post("/event/send-card", response_model=SendCardResponse)
 async def send_card(
@@ -555,7 +522,6 @@ async def send_card(
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         player_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
-
         
         card_service = CardService(db)
         sent_card = card_service.send_card(
@@ -580,10 +546,100 @@ async def send_card(
         )
         
         return {"sent_card": sent_card}
-
     except HTTPException as e:
         raise e
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+
+@card_router.post("/get-draft", response_model=CardOut)
+async def draw_from_draft(
+    draft_request: DraftCardRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        card_service = CardService(db)
+        
+        taken_card = await card_service.add_card_from_draft_to_hand(
+            game_id,
+            player_id,
+            draft_request.card_id
+        )
+        
+        return taken_card
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        logger.error(f"Error drawing from draft: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Internal error: {str(e)}"
+        )
+
+@card_router.post("/event/early-train")
+async def play_early_train(
+    request: EarlyTrainRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        card_service = CardService(db)
+        
+        result = await card_service.play_early_train_to_paddington(
+            game_id,
+            player_id,
+            request.card_event_id
+        )
+        
+        return {"detail": f"{result['moved_cards']} cards moved to discard."}
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        logger.error(f"Error playing Early Train: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Internal error: {str(e)}"
+        )
+
+@card_router.post("/set/add-card", response_model=CardOut)
+async def add_to_set_endpoint(
+    request: AddToSetRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        card_service = CardService(db)
+        
+        added_card = await card_service.add_to_set(
+            game_id,
+            player_id,
+            request.card_id,
+            request.set_id
+        )
+
+        return added_card
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        logger.error(f"Error adding to set: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Internal error: {str(e)}"
+        )

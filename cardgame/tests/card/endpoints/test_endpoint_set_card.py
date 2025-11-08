@@ -507,3 +507,108 @@ def test_play_set_fail_too_many_wildcards(
     )
 
     assert response.status_code == 200
+
+def test_play_set_increments_set_id(
+    client: TestClient, full_game_in_db: Game, db_session: Session
+):
+
+    game_id = full_game_in_db.id
+    host = next(p for p in full_game_in_db.player if p.is_host)
+    host_token = jwt.encode(
+        {"sub": str(host.id), "game_id": game_id},
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
+    full_game_in_db.current_turn = host.id
+    db_session.commit()
+
+    set1_card_ids = setup_player_hand_for_set(
+        db_session, host, CARD_POIROT, 3, True
+    )
+
+    response1 = client.post(
+        "/card/set",
+        json={"cards_id": set1_card_ids},
+        headers={"Authorization": f"Bearer {host_token}"},
+    )
+    assert response1.status_code == 200, "Failed to play first set"
+
+    for card_id in set1_card_ids:
+        card = db_session.get(Card, card_id)
+        assert card.ubication == "SET"
+        assert card.is_visible == True
+        assert card.set_id == 1 
+
+    set2_card_ids = setup_player_hand_for_set(
+        db_session, host, CARD_PYNE, 2, True
+    )
+
+    response2 = client.post(
+        "/card/set",
+        json={"cards_id": set2_card_ids},
+        headers={"Authorization": f"Bearer {host_token}"},
+    )
+    assert response2.status_code == 200, "Failed to play second set"
+
+    for card_id in set2_card_ids:
+        card = db_session.get(Card, card_id)
+        assert card.ubication == "SET"
+        assert card.is_visible == True
+        assert card.set_id == 2  
+
+    db_session.refresh(host)
+    for card_id in set1_card_ids:
+        card = db_session.get(Card, card_id)
+        assert card.set_id == 1 
+
+
+def test_get_status_with_played_sets(
+    client: TestClient, full_game_in_db: Game, db_session: Session
+):
+
+    game_id = full_game_in_db.id
+    host = next(p for p in full_game_in_db.player if p.is_host)
+    host_token = jwt.encode(
+        {"sub": str(host.id), "game_id": game_id},
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
+    full_game_in_db.current_turn = host.id
+    db_session.commit()
+
+    card_ids_to_play = setup_player_hand_for_set(
+        db_session, host, CARD_POIROT, 3, True
+    )
+    
+
+    play_response = client.post(
+        "/card/set",
+        json={"cards_id": card_ids_to_play},
+        headers={"Authorization": f"Bearer {host_token}"},
+    )
+    assert play_response.status_code == 200, "El setup para jugar el set falló"
+
+    response = client.get(
+        "/games/status",  
+        headers={"Authorization": f"Bearer {host_token}"},
+    )
+
+    assert response.status_code == 200
+    
+    data = response.json()
+
+    host_data_in_response = next(
+        (p for p in data["players"] if p["id"] == host.id), None
+    )
+    
+    assert host_data_in_response is not None
+
+    assert "sets" in host_data_in_response
+    assert len(host_data_in_response["sets"]) == 1  
+    
+    reported_set = host_data_in_response["sets"][0]
+    assert reported_set["set_id"] == 1  
+    assert len(reported_set["cards"]) == 3
+    
+    reported_card_names = {c["name"] for c in reported_set["cards"]}
+    assert reported_card_names == {CARD_POIROT}

@@ -176,21 +176,6 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
-    async def notify_drawn_cards(self, game_id: int, player_id: int, player_name: str, amount: int):
-        """
-        Notifica a todos los jugadores que un jugador robó cartas.
-        """
-        message = {
-            "type": "notify",
-            "description": "drawn_cards",
-            "player": {
-                "id": player_id,
-                "name": player_name
-            },
-            "amount": amount
-        }
-        await self.broadcast_to_game(message, game_id)
-
     async def notify_reveal_secret(
         self, game_id: int, player_id: int, player_name: str, card_name: str,
         target_player_id: int = None, target_player_name: str = None,
@@ -211,24 +196,6 @@ class GameWebSocketManager:
             "card_index": card_index,
         }
         await self.broadcast_to_game(message, game_id)
-        
-    # async def send_to_player(self, message: dict, game_id: int, player_id: int):
-    #     """Envía un mensaje privado a un jugador específico."""
-    #     # Lógica de envío privado real
-    #     print(f"PRIVADO a Jugador {player_id} en Juego {game_id}: {message['type']}")
-    #     pass
-        
-    # async def notify_private_forced_choice(self, game_id: int, target_player_id: int):
-    #     """
-    #     Envía un mensaje PRIVADO al jugador TARGET (P2) para indicarle que debe
-    #     seleccionar una carta secreta para revelar.
-    #     """
-    #     message = {
-    #         "type": "ACTION_REQUIRED",
-    #         "action_id": "SELECT_SECRET_TO_REVEAL",
-    #         "message": "Fuiste obligado a revelar un secreto. Por favor, selecciona una de tus cartas.",
-    #     }
-    #     await self.send_to_player(message, game_id, target_player_id) 
         
     async def notify_card_sent(
         self, game_id: int, sender_id: int, sender_name: str,
@@ -253,6 +220,8 @@ class GameWebSocketManager:
                 "name": card_name
             }
         }
+        # --- (ARREGLO: Faltaba esta línea) ---
+        await self.broadcast_to_game(message, game_id)
 
     async def notify_hide_secret(
         self, game_id: int, player_id: int, player_name: str, card_name: str,
@@ -291,16 +260,6 @@ class GameWebSocketManager:
         """
         Notify all players that a revealed secret card has been transferred.
         Event: 'And Then There Was One More'
-        Args:
-            game_id: ID del juego
-            player_id: ID del jugador que jugó el evento
-            player_name: Nombre del jugador que jugó el evento
-            source_player_id: ID del jugador de quien se tomó la carta
-            source_player_name: Nombre del jugador de quien se tomó la carta
-            target_player_id: ID del jugador que recibe la carta
-            target_player_name: Nombre del jugador que recibe la carta
-            card_name: Nombre de la carta transferida
-            card_index: Índice de la carta en las secretas del origen
         """
         message = {
             "type": "notify",
@@ -315,7 +274,81 @@ class GameWebSocketManager:
             "card_index": card_index
         }
         await self.broadcast_to_game(message, game_id)
+    
+    async def notify_card_taken_from_discard(
+        self, game_id: int, player_id: int, player_name: str, card_name: str
+    ):
+        """
+        Notifica que un jugador tomó una carta del descarte (ej. Look into the ashes).
+        """
+        message = {
+            "type": "notify",
+            "description": "taken_from_discard",
+            "player_id": player_id,
+            "player_name": player_name,
+        }
+        await self.broadcast_to_game(message, game_id)
+    
+    async def notify_card_taken_from_draft(
+        self, game_id: int, player_id: int, player_name: str, card_name: str
+    ):
+        """
+        Notifica que un jugador tomó una carta del draft.
+        """
+        message = {
+            "type": "notify",
+            "description": "taken_from_draft",
+            "player_id": player_id,
+            "player_name": player_name,
+        }
+        await self.broadcast_to_game(message, game_id)
 
+    # --- FIN DE LOS BLOQUES EN CONFLICTO ---
+
+    async def notify_draft_refilled(self, game_id: int, new_cards: list):
+        """
+        Notifica a todos qué nuevas cartas rellenaron el draft.
+        'new_cards' es una lista de diccionarios de cartas (ej: [{"id": X, "name": "Y"}, ...])
+        """
+        message = {
+            "type": "notify",
+            "description": "draft_refilled",
+            "game_id": game_id,
+            "new_cards": new_cards,
+        }
+        await self.broadcast_to_game(message, game_id)
+
+    async def notify_early_train_to_paddington(
+        self, game_id: int, player_id: int, player_name: str, amount: int
+    ):
+        """
+        Notifica que se jugó "Early Train To Paddington" y [amount] cartas se movieron.
+        """
+        message = {
+            "type": "notify",
+            "description": "early_train_to_paddington",
+            "player_id": player_id,
+            "player_name": player_name,
+            "amount": amount,
+        }
+        await self.broadcast_to_game(message, game_id)
+
+    async def notify_added_to_set(
+        self, game_id: int, player_id: int, player_name: str, card_name: str, set_id: int
+    ):
+        """
+        Notifica que un jugador añadió una carta a un set existente.
+        """
+        message = {
+            "type": "notify",
+            "description": "added_to_set",
+            "player_id": player_id,
+            "player_name": player_name,
+            "card_name": card_name,
+            "set_id": set_id,
+        }
+        await self.broadcast_to_game(message, game_id)
+        
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
         Broadcasts a message to all players in a specific game.

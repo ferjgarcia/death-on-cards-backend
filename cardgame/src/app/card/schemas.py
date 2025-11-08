@@ -71,9 +71,10 @@ class SetSchema(BaseModel):
 
 class LookIntoAshesRequest(BaseModel):
     """Request to play the 'Look into the Ashes' event card."""
-
     card_event_id: int
-    
+    selected_card_id: Optional[int] = None
+
+
 class RevealSecretCardRequest(BaseModel):
     """Model to hold the target player and card index to reveal."""
     target_player_id: int
@@ -82,10 +83,8 @@ class RevealSecretCardRequest(BaseModel):
     
 class RevealSecretCardResponse(BaseModel):
     """Response model for revealing a secret card."""
-
     revealed_card: CardOut
     target_player_id: int
-    target_player_id: int  # ID del jugador al que le vamos a revelar una carta
     card_index: Optional[int] = None 
 
 
@@ -108,22 +107,29 @@ class HideSecretCardRequest(BaseModel):
     target_player_id: int  # ID del jugador cuya carta se va a ocultar
     card_index: int  # Índice de la carta revelada que se va a ocultar
 
+class SendCardRequest(BaseModel):
+    card_id: int
+    target_player_id: int
+
+class SendCardResponse(BaseModel):
+    sent_card: CardOut
+
+class DraftCardRequest(BaseModel):
+    card_id: int
+
+class EarlyTrainRequest(BaseModel):
+    card_event_id: int
+
+class AddToSetRequest(BaseModel):
+    card_id: int 
+    set_id: int
 
 class TopDiscardItem(BaseModel):
     """Model for a single item in the top discard list."""
-
+    id: int
     name: str
 
 
 class TopDiscardsLastFiveResponse(BaseModel):
     """Response that privately returns the last 5 cards of the discard pile."""
-
     top_discards: List[TopDiscardItem]
-
-class SendCardRequest(BaseModel):
-    card_id: int
-    target_player_id: int
-
-
-class SendCardResponse(BaseModel):
-    sent_card: CardOut
