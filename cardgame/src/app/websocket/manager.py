@@ -248,7 +248,19 @@ class GameWebSocketManager:
             "card_index": card_index,
         }
         await self.broadcast_to_game(message, game_id)
-        
+
+    async def notify_murderer_reveal(self, game_id: int, player_id: int, player_name: str):
+        """
+        Notify all players that the murderer has been revealed.
+        """
+        message = {
+            "type": "notify",
+            "description": "murderer_reveal",
+            "player_id": player_id,
+            "player_name": player_name
+        }
+        await self.broadcast_to_game(message, game_id)
+
     # async def send_to_player(self, message: dict, game_id: int, player_id: int):
     #     """Envía un mensaje privado a un jugador específico."""
     #     # Lógica de envío privado real

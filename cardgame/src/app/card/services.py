@@ -176,7 +176,18 @@ class CardService:
                 for _ in range(filler_count):
                     card_specs_to_assign.append(NORMAL_SECRET_CARD)
 
-                for spec in card_specs_to_assign:
+                # for spec in card_specs_to_assign:
+                #     all_secret_cards.append(
+                #         Card(
+                #             name=spec["name"],
+                #             type=spec["type"],
+                #             ubication="SECRET",
+                #             is_visible=False,
+                #             player=player,
+                #             game=game,
+                #         )
+                #     )
+                for index, spec in enumerate(card_specs_to_assign):
                     all_secret_cards.append(
                         Card(
                             name=spec["name"],
@@ -185,6 +196,7 @@ class CardService:
                             is_visible=False,
                             player=player,
                             game=game,
+                            hand_secret_order=index,
                         )
                     )
 
@@ -292,7 +304,8 @@ class CardService:
 
         all_new_cards = hand_cards + draft_cards + final_deck
 
-        for card in final_deck:
+        for order, card in enumerate(final_deck):
+            card.deck_order = order + 1
             card.ubication = "DECK"
 
         self._db.add_all(all_new_cards)
@@ -870,3 +883,20 @@ class CardService:
         self.reindex_player_secret_hand(target_player_id)
         
         return card_to_reveal
+    
+    def win_revealing_the_murderer(self, game_id: int):
+        """
+        Handle the win condition when the murderer is revealed.
+        """
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+        
+        game.status = "FINISHED"
+        
+        self._db.add(game)
+        self._db.commit()
+        
+        
+        
+        

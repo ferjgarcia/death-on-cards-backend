@@ -404,6 +404,14 @@ async def reveal_secret_card_endpoint(
         player_service = PlayerService(db)
         revealer = player_service.get_info_player(revealer_player_id)
         target = player_service.get_info_player(target_player_id)
+        
+        if revealed_card.name == "YOU'RE THE MURDERER!!":
+            card_service.win_revealing_the_murderer(game_id)
+            await websocket_manager.notify_murderer_reveal(game_id, target_player_id, target.name)
+            return {
+                "revealed_card": revealed_card,
+                "target_player_id": target_player_id,
+            }
 
         # 4. Notificar a todos los jugadores sobre la revelación
         await websocket_manager.notify_reveal_secret(
