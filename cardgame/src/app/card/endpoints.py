@@ -20,6 +20,8 @@ from app.card.schemas import (
     StolenResponse,
     LookIntoAshesRequest,
     TopDiscardsLastFiveResponse,
+    SendCardRequest,
+    SendCardResponse,
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -272,3 +274,31 @@ async def look_into_ashes_endpoint(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Internal error: {str(e)}",
         )
+
+@card_router.post("/event/send-card", response_model=SendCardResponse)
+async def send_card(
+    send_card_request: SendCardRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        card_service = CardService(db)
+        sent_card = card_service.send_card(
+            game_id, 
+            player_id, 
+            send_card_request.card_id,
+            send_card_request.target_player_id
+        )
+
+        return {"sent_card": sent_card}
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
