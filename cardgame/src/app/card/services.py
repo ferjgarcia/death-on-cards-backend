@@ -718,15 +718,217 @@ class CardService:
 
         # 5. Actualizar el estado de la carta
         card_to_reveal.is_visible = True
-        # card_to_reveal.hand_secret_order = None  # Anular el orden de mano al ser revelada
-        
+
         self._db.add(card_to_reveal)
         self._db.commit()
 
-        # 6. Re-indexar las cartas secretas restantes del jugador objetivo
-        self.reindex_player_secret_hand(target_player_id)
+        # 6. NO re-indexar - mantener los índices originales para que transfer funcione
+        # self.reindex_player_secret_hand(target_player_id)
         
         return card_to_reveal
+    
+    def hide_secret_card(
+        self,
+        game_id: int,
+        player_id: int,
+        target_player_id: int,
+        card_index: int
+    ) -> Card:
+        """
+        Oculta una carta secreta REVELADA (la convierte de vuelta a secreta).
+        Set de detective: 'Parker Pyne'.
+        
+        Argumentos:
+            game_id: ID del juego
+            player_id: ID del jugador que juega el set de Parker Pyne
+            target_player_id: ID del jugador cuya carta se va a ocultar
+            card_index: Índice de la carta revelada que se va a ocultar (0-2)
+            
+        Returns:
+            Card: La carta ocultada
+        """
+        
+        # 1. Verificar que el juego existe
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+        
+        # 2. Verificar que el jugador que juega el set pertenece al juego
+        player = self._db.query(Player).filter(
+            Player.id == player_id,
+            Player.game_id == game_id
+        ).first()
+        if not player:
+            raise HTTPException(status_code=404, detail="Player not in this game")
+        
+        # 3. Verificar que el jugador objetivo existe y pertenece al juego
+        target_player = (
+            self._db.query(Player)
+            .filter(Player.id == target_player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not target_player:
+            raise HTTPException(
+                status_code=404, detail="Target player not found in this game"
+            )
+        
+        # 4. Encontrar la carta usando el hand_secret_order del jugador objetivo
+        card_to_hide = self._db.query(Card).filter(
+            Card.player_id == target_player_id,
+            Card.ubication == "SECRET",
+            Card.hand_secret_order == card_index
+        ).first()
+
+        if not card_to_hide:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No secret card found for Player {target_player_id} at index {card_index}"
+            )
+        
+        # 5. Verificar que la carta está revelada (is_visible=True)
+        if not card_to_hide.is_visible:
+            raise HTTPException(
+                status_code=400,
+                detail="Card must be revealed to hide it"
+            )
+
+        # 6. Actualizar el estado de la carta (ocultar de nuevo)
+        card_to_hide.is_visible = False
+        
+        self._db.add(card_to_hide)
+        self._db.commit()
+        
+        return card_to_hide
+    
+    def transfer_revealed_secret(
+        self, 
+        game_id: int, 
+        player_id: int,  # Este ID es del jugador qe juega el evento 
+        card_event_id: int,
+        source_player_id: int, 
+        revealed_card_index: int,
+        target_player_id: int
+    ) -> Card:
+        """
+        Transfiere una carta secreta REVELADA de un jugador a los secretos de otro jugador.
+        Evento: 'And Then There Was One More'.
+        Entiendo que es el de robar secreto. 
+        
+        Argumentos:
+            game_id: ID del juego
+            player_id: ID del jugador que juega el evento
+            card_event_id: ID de la carta de evento
+            source_player_id: ID del jugador de quien se toma la carta revelada
+            revealed_card_index: Índice de la carta revelada
+            target_player_id: ID del jugador que recibirá la carta
+            
+        Returns:
+            Card: La carta transferida
+        """
+        
+        # 1. Verificar que el juego existe
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+        
+        # 2. Verificar que el jugador que juega el evento pertenece al juego
+        player = self._db.query(Player).filter(
+            Player.id == player_id,
+            Player.game_id == game_id
+        ).first()
+        if not player:
+            raise HTTPException(status_code=404, detail="Player not in this game")
+        
+        # 3. Verificar que la carta de evento existe y pertenece al jugador
+        event_card = self._db.query(Card).filter(
+            Card.id == card_event_id,
+            Card.player_id == player_id,
+            Card.type == CardType.EVENT
+        ).first()
+        if not event_card:
+            raise HTTPException(status_code=404, detail="Event card not found")
+        
+        # 4. Verificar que el jugador origen existe
+        source_player = self._db.query(Player).filter(
+            Player.id == source_player_id,
+            Player.game_id == game_id
+        ).first()
+        if not source_player:
+            raise HTTPException(status_code=404, detail="Source player not found")
+        
+        # 5. Verificar que el jugador destino existe
+        target_player = self._db.query(Player).filter(
+            Player.id == target_player_id,
+            Player.game_id == game_id
+        ).first()
+        if not target_player:
+            raise HTTPException(status_code=404, detail="Target player not found")
+        
+        # 6. Obtener todas las cartas secretas del jugador origen (reveladas y no reveladas)
+        source_secret_cards = (
+            self._db.query(Card)
+            .filter(
+                Card.player_id == source_player_id,
+                Card.ubication == "SECRET"
+            )
+            .order_by(Card.hand_secret_order)
+            .all()
+        )
+        
+        if not source_secret_cards:
+            raise HTTPException(
+                status_code=400,
+                detail="Source player has no secret cards"
+            )
+        
+        # 7. Validar que el índice es válido
+        if revealed_card_index < 0 or revealed_card_index >= len(source_secret_cards):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid card index {revealed_card_index}. Player has {len(source_secret_cards)} secret cards"
+            )
+        
+        # 8. Obtener la carta a transferir
+        card_to_transfer = source_secret_cards[revealed_card_index]
+        
+        # 9. Validar que la carta está revelada
+        if not card_to_transfer.is_visible:
+            raise HTTPException(
+                status_code=400,
+                detail="Card must be revealed to transfer it"
+            )
+        
+        # 10. Obtener las cartas secretas actuales del jugador destino
+        target_secret_cards = (
+            self._db.query(Card)
+            .filter(
+                Card.player_id == target_player_id,
+                Card.ubication == "SECRET"
+            )
+            .all()
+        )
+        
+        # 11. Asignar nuevo orden para la carta transferida. El orden nuevo es al final. 
+        new_order = len(target_secret_cards)
+        
+        # 12. Transferir la carta: cambiar player_id y resetear estado
+        card_to_transfer.player_id = target_player_id
+        card_to_transfer.is_visible = False  # Vuelve a estar boca abajo
+        card_to_transfer.hand_secret_order = new_order
+        
+        self._db.add(card_to_transfer)
+        self._db.commit()
+        
+        # 13. Reindexar las cartas del jugador origen
+        self.reindex_player_secret_hand(source_player_id)
+        
+        # 14. Descartar la carta de evento
+        event_card.ubication = "DISCARD"
+        event_card.player_id = None
+        self._db.add(event_card)
+        self._db.commit()
+        
+        return card_to_transfer
     
     # Puede llegar a servir para mostrar la mano secreta del jugador
     # def get_secret_hand(self, player_id: int) -> List[Card]:

@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict
 from app.card.dtos import CardType, Ubication
-from typing import List
+from typing import List, Optional
 
 
 class CardOut(BaseModel):
@@ -85,6 +85,29 @@ class RevealSecretCardResponse(BaseModel):
 
     revealed_card: CardOut
     target_player_id: int
+    target_player_id: int  # ID del jugador al que le vamos a revelar una carta
+    card_index: Optional[int] = None 
+
+
+class TransferRevealedSecretRequest(BaseModel):
+    """
+    Model for 'And Then There Was One More' event.
+    Transfers a revealed secret card to another player's secrets (face down).
+    """
+    card_event_id: int  # ID de la carta de evento que se está jugando
+    source_player_id: int  # ID del jugador de quien se toma la carta revelada
+    revealed_card_index: int  # Índice de la carta revelada que se va a transferir
+    target_player_id: int  # ID del jugador que recibirá la carta en sus secretos 
+
+
+class HideSecretCardRequest(BaseModel):
+    """
+    Model for 'Parker Pyne' detective set.
+    Hides a revealed secret card (makes it secret again).
+    """
+    target_player_id: int  # ID del jugador cuya carta se va a ocultar
+    card_index: int  # Índice de la carta revelada que se va a ocultar
+
 
 class TopDiscardItem(BaseModel):
     """Model for a single item in the top discard list."""
