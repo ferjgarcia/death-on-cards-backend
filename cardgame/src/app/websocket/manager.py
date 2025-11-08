@@ -228,6 +228,45 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
+    async def notify_reveal_secret(
+        self, game_id: int, player_id: int, player_name: str, card_name: str,
+        target_player_id: int = None, target_player_name: str = None,
+        card_index: int = None
+    ):
+        """
+        Notify all players that a player has revealed a secret card.
+        Includes card_index to help frontend update the correct card.
+        """
+        message = {
+            "type": "notify",
+            "description": "reveal_secret",
+            "player_id": player_id,
+            "player_name": player_name,
+            "card_name": card_name,
+            "target_player_id": target_player_id,
+            "target_player_name": target_player_name,
+            "card_index": card_index,
+        }
+        await self.broadcast_to_game(message, game_id)
+        
+    # async def send_to_player(self, message: dict, game_id: int, player_id: int):
+    #     """Envía un mensaje privado a un jugador específico."""
+    #     # Lógica de envío privado real
+    #     print(f"PRIVADO a Jugador {player_id} en Juego {game_id}: {message['type']}")
+    #     pass
+        
+    # async def notify_private_forced_choice(self, game_id: int, target_player_id: int):
+    #     """
+    #     Envía un mensaje PRIVADO al jugador TARGET (P2) para indicarle que debe
+    #     seleccionar una carta secreta para revelar.
+    #     """
+    #     message = {
+    #         "type": "ACTION_REQUIRED",
+    #         "action_id": "SELECT_SECRET_TO_REVEAL",
+    #         "message": "Fuiste obligado a revelar un secreto. Por favor, selecciona una de tus cartas.",
+    #     }
+    #     await self.send_to_player(message, game_id, target_player_id) 
+
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
         Broadcasts a message to all players in a specific game.

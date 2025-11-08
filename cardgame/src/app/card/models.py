@@ -32,6 +32,10 @@ class Card(Base):
     discard_order: Mapped[int | None] = mapped_column(
         Integer, nullable=True, default=None
     )
+    
+    hand_secret_order: Mapped[int | None] = mapped_column(Integer, 
+        nullable=True, default=None
+    ) 
 
     # --- GAME RELATIONSHIP (One to Many) ---
     game_id: Mapped[int] = mapped_column(ForeignKey("game.id"))

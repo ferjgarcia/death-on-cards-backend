@@ -73,7 +73,18 @@ class LookIntoAshesRequest(BaseModel):
     """Request to play the 'Look into the Ashes' event card."""
 
     card_event_id: int
+    
+class RevealSecretCardRequest(BaseModel):
+    """Model to hold the target player and card index to reveal."""
+    target_player_id: int
+    # set_player_id: int  
+    card_index: int
+    
+class RevealSecretCardResponse(BaseModel):
+    """Response model for revealing a secret card."""
 
+    revealed_card: CardOut
+    target_player_id: int
 
 class TopDiscardItem(BaseModel):
     """Model for a single item in the top discard list."""

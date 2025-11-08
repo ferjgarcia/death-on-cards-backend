@@ -793,4 +793,80 @@ class CardService:
         self._db.commit()
         return last_five_discarded
 
+    def reindex_player_secret_hand(self, player_id: int):
+        """
+        Reajusta los valores de 'hand_secret_order' (0, 1, 2...), correcta indecion
+        """
+        # 1. Obtener las cartas secretas restantes, ordenadas por su posición actual
+        remaining_secret_cards = self._db.query(Card).filter(
+            Card.player_id == player_id,
+            Card.ubication == "SECRET"
+        ).order_by(Card.hand_secret_order).all()
+
+        # 2. Reasignar el hand_secret_order de forma secuencial
+        for new_index, card in enumerate(remaining_secret_cards):
+            if card.hand_secret_order != new_index:
+                card.hand_secret_order = new_index
+                self._db.add(card)
         
+        # 3. Guardar los cambios
+        self._db.commit()
+
+
+    def reveal_secret_card(self, game_id: int, revealer_player_id: int, target_player_id: int, card_index: int) -> Optional[Card]:
+        """
+        Busca una carta por su posición (hand_secret_order) de un jugador objetivo,
+        la revela, y re-indexa la mano de cartas secretas restantes.
+        """
+        
+        # 1. Verificar que el juego existe
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+
+        # 2. Verificar que el jugador que revela existe y pertenece al juego
+        revealer = (
+            self._db.query(Player)
+            .filter(Player.id == revealer_player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not revealer:
+            raise HTTPException(
+                 status_code=403, detail="Revealer player not in this game"
+            )
+        
+        # 3. Verificar que el jugador objetivo existe y pertenece al juego
+        target_player = (
+            self._db.query(Player)
+            .filter(Player.id == target_player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not target_player:
+            raise HTTPException(
+                status_code=404, detail="Target player not found in this game"
+            )
+        
+        # 4. Encontrar la carta usando el hand_secret_order del jugador objetivo
+        card_to_reveal = self._db.query(Card).filter(
+            Card.player_id == target_player_id,
+            Card.ubication == "SECRET",
+            Card.hand_secret_order == card_index
+        ).first()
+
+        if not card_to_reveal:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No secret card found for Player {target_player_id} at index {card_index}"
+            )
+
+        # 5. Actualizar el estado de la carta
+        card_to_reveal.is_visible = True
+        # card_to_reveal.hand_secret_order = None  # Anular el orden de mano al ser revelada
+        
+        self._db.add(card_to_reveal)
+        self._db.commit()
+
+        # 6. Re-indexar las cartas secretas restantes del jugador objetivo
+        self.reindex_player_secret_hand(target_player_id)
+        
+        return card_to_reveal
