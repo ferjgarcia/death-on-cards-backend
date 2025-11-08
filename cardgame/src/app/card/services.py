@@ -725,6 +725,162 @@ class CardService:
         self._db.commit()
         return stolen_cards
 
+    def discard_not_so_fast(
+        self,
+        game_id: int,
+        player_id: int,
+        event_card_id: int,
+        selected_player_id: int,
+    ):
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(
+                status_code=403, detail="Player not in this game"
+            )
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        event_card = (
+            self._db.query(Card)
+            .filter(Card.id == event_card_id, Card.game_id == game_id)
+            .first()
+        )
+        if not event_card:
+            raise HTTPException(status_code=404, detail="Event card not found")
+
+        if event_card.name != "Cards off the table":
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid event card"
+            )
+
+        selected_player = (
+            self._db.query(Player)
+            .filter(Player.id == selected_player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not selected_player:
+            raise HTTPException(status_code=404, detail="Selected player not found")
+
+        cards_not_so_fast = (
+            self._db.query(Card)
+            .filter(
+                Card.player_id == selected_player_id,
+                Card.name == "Not so fast...",
+                Card.ubication == "HAND"
+            )
+            .all()
+        )
+
+        if not cards_not_so_fast:
+            return []
+
+        cards_not_so_fast_ids = [card.id for card in cards_not_so_fast]
+
+        max_order = (
+            self._db.query(func.max(Card.discard_order))
+            .filter(Card.game_id == game_id, Card.ubication == "DISCARD")
+            .scalar()
+        )
+
+        next_discard_order = (max_order or 0) + 1
+
+        self._db.query(Card).filter(
+            Card.game_id == game_id,
+            Card.ubication == "DISCARD",
+            Card.is_visible == True,
+        ).update({Card.is_visible: False}, synchronize_session="fetch")
+
+        for card in cards_not_so_fast:
+            card.ubication = "DISCARD"
+            card.player_id = None
+
+            card.discard_order = next_discard_order
+            next_discard_order += 1
+
+            if card.id == cards_not_so_fast_ids[-1]:
+                card.is_visible = True
+            else:
+                card.is_visible = False
+
+        self._db.commit()
+
+        discarded_cards = [
+            {
+                "id": c.id,
+                "name": c.name,
+                "type": c.type,
+                "ubication": c.ubication,
+                "is_visible": c.is_visible,
+                "discard_order": c.discard_order,
+            }
+            for c in cards_not_so_fast
+        ]
+
+        self._db.commit()
+        return discarded_cards
+
+
+    def delay_escape(self, game_id: int, player_id: int, event_card_id: int):
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(
+                status_code=403, detail="Player not in this game"
+            )
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        event_card = (
+            self._db.query(Card)
+            .filter(Card.id == event_card_id,
+                    Card.game_id == game_id,
+                    Card.player_id == player_id)
+            .first()
+        )
+        if not event_card:
+            raise HTTPException(status_code=404, detail="Event card not found")
+
+        if event_card.name != "Delay the murderer's escape!":
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid event card"
+            )
+
+        last_five_discarded = (
+            self._db.query(Card)
+            .filter(Card.game_id == game_id,
+                    Card.ubication == "DISCARD")
+            .order_by(Card.discard_order.desc())
+            .limit(5)
+            .all()
+        )
+
+        for card in last_five_discarded:
+            card.is_visible = False
+            card.discard_order = None
+            card.ubication = "DECK"
+
+        self._db.commit()
+        return last_five_discarded
+
     def reindex_player_secret_hand(self, player_id: int):
         """
         Reajusta los valores de 'hand_secret_order' (0, 1, 2...), correcta indecion
@@ -779,7 +935,20 @@ class CardService:
         self._db.add(card_to_reveal)
         self._db.commit()
         return card_to_reveal
-    
+
+    def win_revealing_the_murderer(self, game_id: int):
+        """
+        Handle the win condition when the murderer is revealed.
+        """
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+            
+        game.status = "FINISHED"
+        
+        self._db.add(game)
+        self._db.commit()
+        
     def hide_secret_card(
         self,
         game_id: int,
@@ -791,9 +960,6 @@ class CardService:
         Oculta una carta secreta REVELADA (la convierte de vuelta a secreta).
         Set de detective: 'Parker Pyne'.
         """
-        game = self._db.query(Game).filter(Game.id == game_id).first()
-        if not game:
-            raise HTTPException(status_code=404, detail="Game not found")
         player = self._db.query(Player).filter(
             Player.id == player_id,
             Player.game_id == game_id

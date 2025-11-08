@@ -12,6 +12,7 @@ from app.card.models import Card
 import logging
 from typing import List
 from app.game.models import Game
+from app.game.services import GameService
 from app.card.schemas import (
     CardOut,
     DiscardCardRequest,
@@ -20,6 +21,8 @@ from app.card.schemas import (
     StolenResponse,
     LookIntoAshesRequest,
     TopDiscardsLastFiveResponse,
+    DiscardNotSoFastRequest,
+    DelayEscapeRequest,
     RevealSecretCardRequest,
     RevealSecretCardResponse,
     SendCardRequest,
@@ -188,7 +191,6 @@ async def play_set(
             status_code=500, detail=f"Internal error: {str(e)}"
         )
 
-
 @card_router.post("/event/steal-set", response_model=StolenResponse)
 async def steal_set(
     steal_request: StealRequest,
@@ -272,6 +274,88 @@ async def look_into_ashes_endpoint(
             detail=f"Internal error: {str(e)}",
         )
 
+@card_router.post("/event/discard-not-so-fast")
+async def discard_not_so_fast(
+    discard_request: DiscardNotSoFastRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        player_service = PlayerService(db)
+
+        player = player_service.get_info_player(player_id)
+        selected_player = player_service.get_info_player(discard_request.selected_player_id)
+
+        card_service = CardService(db)
+        discarded_cards = card_service.discard_not_so_fast(
+            game_id, player_id, discard_request.event_card_id, discard_request.selected_player_id
+        )
+
+        amount = len(discarded_cards)
+
+        await websocket_manager.notify_discard_not_so_fast(
+            game_id, player_id, player.name, selected_player.id, selected_player.name, amount
+        )
+
+        # FOR TESTING
+        return {"discarded_cards": discarded_cards}
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
+    except Exception as e:
+        logger.error(f"Error playing Discard Not So Fast: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Internal error: {str(e)}",
+        )
+        
+        
+@card_router.post("/event/delay-escape")
+async def delay_escape(
+    delay_request: DelayEscapeRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        card_service = CardService(db)
+        delayed_cards = card_service.delay_escape(
+            game_id, player_id, delay_request.card_event_id
+        )
+
+        player_service = PlayerService(db)
+        player = player_service.get_info_player(player_id)
+
+        await websocket_manager.notify_delay_escape(
+            game_id, player_id, player.name
+        )
+
+        return {"delayed_cards": delayed_cards}
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
+    except Exception as e:
+        logger.error(f"Error playing Delay the murderer's escape: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Internal error: {str(e)}",
+        )
+
 @card_router.post(
     "/event/reveal-secret", response_model=RevealSecretCardResponse
 )
@@ -310,6 +394,14 @@ async def reveal_secret_card_endpoint(
         player_service = PlayerService(db)
         revealer = player_service.get_info_player(revealer_player_id)
         target = player_service.get_info_player(target_player_id)
+        
+        if revealed_card.name == "YOU'RE THE MURDERER!!":
+            card_service.win_revealing_the_murderer(game_id)
+            await websocket_manager.notify_murderer_reveal(game_id, target_player_id, target.name)
+            return {
+                "revealed_card": revealed_card,
+                "target_player_id": target_player_id,
+            }
 
         await websocket_manager.notify_reveal_secret(
             game_id=game_id,
