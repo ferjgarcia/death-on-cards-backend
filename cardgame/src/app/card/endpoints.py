@@ -22,6 +22,8 @@ from app.card.schemas import (
     TopDiscardsLastFiveResponse,
     RevealSecretCardRequest,
     RevealSecretCardResponse,
+    SendCardRequest,
+    SendCardResponse,
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -351,6 +353,8 @@ async def reveal_secret_card_endpoint(
         )
 
 
+
+
 @card_router.get("/player/secret-cards", response_model=List[CardOut])
 def get_secret_cards_by_player(
     token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
@@ -391,3 +395,47 @@ def get_secret_cards_by_player(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error",
         )
+
+
+@card_router.post("/event/send-card", response_model=SendCardResponse)
+async def send_card(
+    send_card_request: SendCardRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        
+        card_service = CardService(db)
+        sent_card = card_service.send_card(
+            game_id, 
+            player_id, 
+            send_card_request.card_id,
+            send_card_request.target_player_id
+        )
+        
+        player_service = PlayerService(db)
+        sender = player_service.get_info_player(player_id)
+        receiver = player_service.get_info_player(send_card_request.target_player_id)
+    
+        await websocket_manager.notify_card_sent(
+            game_id=game_id,
+            sender_id=sender.id,
+            sender_name=sender.name,
+            receiver_id=receiver.id,
+            receiver_name=receiver.name,
+            card_id=sent_card.id,
+            card_name=sent_card.name,
+        )
+        
+        return {"sent_card": sent_card}
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")

@@ -96,3 +96,11 @@ class TopDiscardsLastFiveResponse(BaseModel):
     """Response that privately returns the last 5 cards of the discard pile."""
 
     top_discards: List[TopDiscardItem]
+
+class SendCardRequest(BaseModel):
+    card_id: int
+    target_player_id: int
+
+
+class SendCardResponse(BaseModel):
+    sent_card: CardOut

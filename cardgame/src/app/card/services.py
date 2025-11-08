@@ -649,7 +649,7 @@ class CardService:
         self._db.commit()
 
         return stolen_cards
-    
+
     def reindex_player_secret_hand(self, player_id: int):
         """
         Reajusta los valores de 'hand_secret_order' (0, 1, 2...), correcta indecion
@@ -737,3 +737,65 @@ class CardService:
     #         Card.player_id == player_id,
     #         Card.ubication == "SECRET"
     #     ).order_by(Card.hand_secret_order).all()
+    
+    def send_card(
+        self,
+        game_id: int,
+        player_id: int,
+        card_id: int,
+        target_player_id: int,
+    ):
+        
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(
+                status_code=403, detail="Player not in this game"
+            )
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        if player_id == target_player_id:
+             raise HTTPException(status_code=400, detail="Cannot send card to yourself")
+
+        card = (
+            self._db.query(Card)
+            .filter(
+                Card.id == card_id,
+                Card.player_id == player_id,
+                Card.ubication == "HAND",
+                Card.game_id == game_id
+            )
+            .first()
+        )
+
+        if not card:
+            raise HTTPException(
+                status_code=404, detail="Card not found in your hand"
+            )
+
+        target_player = (
+            self._db.query(Player)
+            .filter(Player.id == target_player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not target_player:
+            raise HTTPException(
+                status_code=404, detail="Target player not found in this game"
+            )
+
+        card.player_id = target_player_id
+        card.ubication = "HAND"
+
+        self._db.commit()
+        self._db.refresh(card)
+  
+        return card
