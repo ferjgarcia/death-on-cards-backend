@@ -412,6 +412,13 @@ async def reveal_secret_card_endpoint(
             target_player_name=target.name,
             card_index=card_index
         )
+        is_fallen = player_service.is_fallen_disgrace_social(game_id, target_player_id)
+        if is_fallen:
+            await websocket_manager.notify_fallen_disgrace_social(
+                game_id=game_id,
+                player_id=target_player_id,
+                player_name=target.name
+            )
         
         return {
             "revealed_card": revealed_card,
@@ -478,7 +485,14 @@ async def hide_secret_card_endpoint(
             target_player_name=target.name,
             card_index=card_index
         )
-        
+        is_left = player_service.is_left_disgrace_social(target_player_id)
+        if is_left:
+            await websocket_manager.notify_left_disgrace_social(
+                game_id=game_id,
+                player_id=target_player_id,
+                player_name=target.name
+            )
+
         return hidden_card
     except HTTPException as e:
         raise e

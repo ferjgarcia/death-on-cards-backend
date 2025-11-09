@@ -36,6 +36,7 @@ class Player(Base):
     birthday: Mapped[date] = mapped_column(Date)
     rol: Mapped[str] = mapped_column(String, nullable=True)
     is_host: Mapped[bool] = mapped_column(Boolean)
+    is_disgrace_social: Mapped[bool] = mapped_column(Boolean, default=False)
 
     game_id: Mapped[int] = mapped_column(ForeignKey("game.id"))
     game: Mapped["Game"] = relationship("Game", back_populates="player")
