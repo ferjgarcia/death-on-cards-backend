@@ -133,3 +133,8 @@ class TopDiscardItem(BaseModel):
 class TopDiscardsLastFiveResponse(BaseModel):
     """Response that privately returns the last 5 cards of the discard pile."""
     top_discards: List[TopDiscardItem]
+
+class PointSuspicionRequest(BaseModel):
+    phase: int  # 1 para iniciar, 2 para votar
+    card_event_id: Optional[int] = None
+    player_selected_id: Optional[int] = None
