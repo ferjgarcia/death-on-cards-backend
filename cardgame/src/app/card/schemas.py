@@ -109,7 +109,7 @@ class HideSecretCardRequest(BaseModel):
 
 class SendCardRequest(BaseModel):
     card_id: int
-    target_player_id: int
+    player_id: int
 
 class SendCardResponse(BaseModel):
     sent_card: CardOut
@@ -146,3 +146,9 @@ class DelayEscapeRequest(BaseModel):
     """Request to play the 'Delay Escape' event card."""
 
     card_event_id: int
+    
+class CardTradeResponse(BaseModel):
+    """"Respose for the 'CardTrade' event."""
+    
+    player_id: int
+    event_card_id: int

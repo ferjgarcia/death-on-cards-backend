@@ -32,6 +32,7 @@ from app.card.schemas import (
     DraftCardRequest,
     EarlyTrainRequest,
     AddToSetRequest,
+    CardTradeResponse
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -612,32 +613,37 @@ async def send_card(
 ):
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        player_id = int(payload.get("sub"))
+        
+        sender_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
+        
+        recipient_id = send_card_request.player_id
         
         card_service = CardService(db)
         sent_card = card_service.send_card(
             game_id, 
-            player_id, 
+            sender_id,
             send_card_request.card_id,
-            send_card_request.target_player_id
+            recipient_id 
         )
         
         player_service = PlayerService(db)
-        sender = player_service.get_info_player(player_id)
-        receiver = player_service.get_info_player(send_card_request.target_player_id)
+        sender = player_service.get_info_player(sender_id)
+        
+        recipient = player_service.get_info_player(recipient_id)
     
         await websocket_manager.notify_card_sent(
             game_id=game_id,
             sender_id=sender.id,
             sender_name=sender.name,
-            receiver_id=receiver.id,
-            receiver_name=receiver.name,
+            recipient_id=recipient.id,
+            recipient_name=recipient.name,
             card_id=sent_card.id,
             card_name=sent_card.name,
         )
         
-        return {"sent_card": sent_card}
+        return {"sent_card": sent_card} 
+        
     except HTTPException as e:
         raise e
     except JWTError:
@@ -735,3 +741,11 @@ async def add_to_set_endpoint(
         raise HTTPException(
             status_code=500, detail=f"Internal error: {str(e)}"
         )
+        
+@card_router.post("/card/event/card-trade", response_model=CardTradeResponse)
+async def card_trade_endpoint(
+    # request: AddToSetRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    try:
