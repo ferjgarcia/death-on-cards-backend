@@ -234,6 +234,27 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
         
+    async def notify_request_reveal_own_secret(
+        self, game_id: int, requester_id: int, requester_name: str,
+        target_player_id: int, target_player_name: str
+    ):
+        """
+        Notify all players that a player has requested another player to reveal their own secret.
+        Used by Satterthwaite/Bundle/Beresford in THEIR_CHOICE mode.
+        
+        The target player will receive this notification and open a modal to choose
+        which of their secret cards to reveal.
+        """
+        message = {
+            "type": "notify",
+            "description": "request_reveal_own_secret",
+            "requester_id": requester_id,
+            "requester_name": requester_name,
+            "target_player_id": target_player_id,
+            "target_player_name": target_player_name,
+        }
+        await self.broadcast_to_game(message, game_id)
+        
     async def notify_card_sent(
         self, game_id: int, sender_id: int, sender_name: str,
         receiver_id: int, receiver_name: str, card_id: int, card_name: str
