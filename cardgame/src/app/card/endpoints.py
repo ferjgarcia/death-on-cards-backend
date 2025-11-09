@@ -431,6 +431,72 @@ async def reveal_secret_card_endpoint(
         )
 
 
+@card_router.post("/event/request-reveal-secret")
+async def request_reveal_secret_endpoint(
+    request: dict,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    """
+    Endpoint para solicitar a un jugador que revele uno de sus secretos.
+    Usado por Satterthwaite/Bundle/Beresford en modo THEIR_CHOICE.
+    
+    Este endpoint NO revela la carta directamente, solo notifica al jugador
+    seleccionado para que elija cuál de sus cartas secretas revelar.
+    """
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        requester_player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+        
+        if not game_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, 
+                detail="Game ID not found in token payload"
+            )
+
+        target_player_id = request.get("target_player_id")
+        
+        if not target_player_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="target_player_id is required"
+            )
+        
+        # Obtener información de los jugadores
+        player_service = PlayerService(db)
+        requester = player_service.get_info_player(requester_player_id)
+        target = player_service.get_info_player(target_player_id)
+        
+        # Enviar notificación WebSocket a todos los jugadores del juego
+        await websocket_manager.notify_request_reveal_own_secret(
+            game_id=game_id,
+            requester_id=requester_player_id,
+            requester_name=requester.name,
+            target_player_id=target_player_id,
+            target_player_name=target.name
+        )
+        
+        return {
+            "message": "Solicitud enviada exitosamente",
+            "target_player_id": target_player_id,
+            "target_player_name": target.name
+        }
+        
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
+    except Exception as e:
+        logger.error(f"Error requesting reveal secret: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Internal error: {str(e)}",
+        )
+
+
 @card_router.post(
     "/event/hide-secret", response_model=CardOut
 )
