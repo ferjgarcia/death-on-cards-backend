@@ -1168,12 +1168,10 @@ class CardService:
         vote_counts = {}
         for target_id in votes.values():
             vote_counts[target_id] = vote_counts.get(target_id, 0) + 1
-        
-        # Encontrar al más votado
+
         if not vote_counts:
             return {"target_id": None, "votes_count": 0}
 
-        # sorted() devuelve una lista de tuplas (player_id, count), ordenadas por count descendente
         sorted_votes = sorted(vote_counts.items(), key=lambda item: item[1], reverse=True)
         
         most_voted_id = sorted_votes[0][0]
@@ -1189,7 +1187,6 @@ class CardService:
         FASE 1: Valida y consume la carta "Point your suspicions".
         Limpia los votos y notifica a todos que la votación comenzó.
         """
-        # 1. Validaciones (Juego, Jugador, Turno, Carta)
         game = self._db.query(Game).filter(Game.id == game_id).first()
         if not game:
             raise HTTPException(status_code=404, detail="Game not found")
@@ -1210,12 +1207,10 @@ class CardService:
             Card.player_id == player_id, 
             Card.ubication == "HAND"
         ).first()
-        
-        # ¡OJO! Asegúrate que el 'name' sea exacto
+
         if not card_event or card_event.name != "Point your suspicions": 
             raise HTTPException(status_code=400, detail="Invalid event card")
 
-        # 2. Consumir la carta de evento
         max_order = (
             self._db.query(func.max(Card.discard_order))
             .filter(Card.game_id == game_id)
@@ -1224,13 +1219,11 @@ class CardService:
         card_event.ubication = "DISCARD"
         card_event.player_id = None
         card_event.discard_order = max_order + 1
-        card_event.is_visible = True # El tope del descarte es visible
+        card_event.is_visible = True 
         self._db.add(card_event)
         
-        # 3. Limpiar votos viejos (usando el 'hack' del manager)
         websocket_manager.clear_votes(game_id)
         
-        # 4. Notificar a todos que INICIA la votación
         player_service = PlayerService(self._db)
         player_name = player_service.get_info_player(player_id).name
         
@@ -1248,7 +1241,6 @@ class CardService:
         """
         FASE 2: Recibe un voto, lo guarda en memoria y chequea si la votación terminó.
         """
-        # 1. Validar jugador
         player = (
             self._db.query(Player)
             .filter(Player.id == player_id, Player.game_id == game_id)
@@ -1257,7 +1249,6 @@ class CardService:
         if not player:
             raise HTTPException(status_code=403, detail="Player not in this game")
 
-        # 2. Validar jugador objetivo
         target_player = (
             self._db.query(Player)
             .filter(Player.id == target_player_id, Player.game_id == game_id)
@@ -1266,35 +1257,26 @@ class CardService:
         if not target_player:
             raise HTTPException(status_code=404, detail="Target player not found")
 
-        # 3. Guardar el voto (¡en memoria!)
         try:
             websocket_manager.add_vote(game_id, player_id, target_player_id)
         except HTTPException as e:
-            raise e # (Esto levanta el 409 si "Ya votaste")
+            raise e 
 
-        # 4. Verificar si la votación terminó
         current_votes = websocket_manager.get_votes(game_id)
         total_votes = len(current_votes)
         
         total_players_in_game = self._db.query(Player).filter(Player.game_id == game_id).count()
 
         if total_votes < total_players_in_game:
-            # Aún faltan votos. Respondemos OK y no hacemos nada más.
             return {"detail": "Vote received. Waiting for other players."}
-        
-        # --- ¡VOTACIÓN COMPLETA! ---
-        
-        # 5. Calcular resultados
+
         results = self._calculate_vote_results(current_votes)
         
-        # 6. Limpiar la mesa de votación
         websocket_manager.clear_votes(game_id)
         
         if results["target_id"] is None:
-            # (Esto solo pasaría si hay 0 jugadores, es imposible)
              return {"detail": "Vote complete. No target."}
 
-        # 7. Notificar a todos el resultado
         target_voted_player = self._db.get(Player, results["target_id"])
         
         await websocket_manager.notify_suspicion_result(
@@ -1304,5 +1286,4 @@ class CardService:
             results["votes_count"]
         )
         
-        # (El front-end ahora se encarga de hacer que ese jugador revele una carta)
         return {"detail": "Vote complete. Result notified."}
