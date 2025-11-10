@@ -8,8 +8,6 @@ from app.card.dtos import CardType
 from unittest.mock import AsyncMock
 
 
-
-
 def _make_token(player_id: int, game_id: int) -> str:
     """Genera un token JWT válido para los tests."""
     payload = {"sub": str(player_id), "game_id": game_id}
@@ -43,14 +41,14 @@ def test_send_card_success(client: TestClient, full_game_in_db, db_session):
 
     response = client.post(
         "/card/event/send-card",
-        json={"card_id": card.id, "target_player_id": receiver.id},
+        json={"card_id": card.id, "player_id": receiver.id},
         headers={"Authorization": f"Bearer {token}"}
     )
 
-    assert response.status_code == 200
-    data = response.json()
-    assert "sent_card" in data
-    assert data["sent_card"]["id"] == card.id
+    assert response.status_code == 204
+    # data = response.json()
+    # assert "sent_card" in data
+    # assert data["sent_card"]["id"] == card.id
 
     # Verificar que la carta cambió de dueño
     db_session.expire_all()
@@ -84,7 +82,7 @@ def test_send_card_not_your_turn(client: TestClient, full_game_in_db, db_session
 
     response = client.post(
         "/card/event/send-card",
-        json={"card_id": card.id, "target_player_id": receiver.id},
+        json={"card_id": card.id, "player_id": receiver.id},
         headers={"Authorization": f"Bearer {token}"}
     )
 
@@ -118,7 +116,7 @@ def test_send_card_not_in_hand(client: TestClient, full_game_in_db, db_session):
 
     response = client.post(
         "/card/event/send-card",
-        json={"card_id": card.id, "target_player_id": receiver.id},
+        json={"card_id": card.id, "player_id": receiver.id},
         headers={"Authorization": f"Bearer {token}"}
     )
 
@@ -151,7 +149,7 @@ def test_send_card_target_not_found(client: TestClient, full_game_in_db, db_sess
 
     response = client.post(
         "/card/event/send-card",
-        json={"card_id": card.id, "target_player_id": fake_player_id},
+        json={"card_id": card.id, "player_id": fake_player_id},
         headers={"Authorization": f"Bearer {token}"}
     )
 
@@ -184,7 +182,7 @@ def test_send_card_invalid_token(client: TestClient, full_game_in_db, db_session
 
     response = client.post(
         "/card/event/send-card",
-        json={"card_id": card.id, "target_player_id": receiver.id},
+        json={"card_id": card.id, "player_id": receiver.id},
         headers={"Authorization": invalid_token}
     )
 
@@ -199,7 +197,8 @@ async def test_send_card_triggers_websocket_notification(
     """
     Verifica que notify_card_sent() se llame con los parámetros correctos.
     """
-    from app.websocket.manager import websocket_manager
+    
+    from app.websocket.manager import websocket_manager 
 
     mock_notify = AsyncMock()
     monkeypatch.setattr(websocket_manager, "notify_card_sent", mock_notify)
@@ -227,16 +226,17 @@ async def test_send_card_triggers_websocket_notification(
 
     response = client.post(
         "/card/event/send-card",
-        json={"card_id": card.id, "target_player_id": receiver.id},
+        json={"card_id": card.id, "player_id": receiver.id},
         headers={"Authorization": f"Bearer {token}"}
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 204
 
     # Verificar que el WS fue llamado correctamente
     mock_notify.assert_awaited_once()
     args, kwargs = mock_notify.call_args
     assert kwargs["sender_id"] == sender.id
-    assert kwargs["receiver_id"] == receiver.id
+
+    assert kwargs["recipient_id"] == receiver.id 
     assert kwargs["card_id"] == card.id
     assert kwargs["card_name"] == "Watson"

@@ -258,28 +258,21 @@ class GameWebSocketManager:
         
     async def notify_card_sent(
         self, game_id: int, sender_id: int, sender_name: str,
-        receiver_id: int, receiver_name: str, card_id: int, card_name: str
+        recipient_id: int, recipient_name: str, card_id: int, card_name: str 
     ):
         """
-        Notify all players that a card has been sent from one player to another.
+        Notifica a todos que una carta fue enviada de un jugador a otro.
+        (Versión corregida para el front-end)
         """
         message = {
             "type": "notify",
-            "description": "card_sent",
-            "sender": {
-                "id": sender_id,
-                "name": sender_name
-            },
-            "receiver": {
-                "id": receiver_id,
-                "name": receiver_name
-            },
-            "card": {
-                "id": card_id,
-                "name": card_name
-            }
+            "description": "card_sended",      
+            "sender_id": sender_id,          
+            "sender_name": sender_name,
+            "recipient_id": recipient_id,
+            "recipient_name": recipient_name,
+            "card_name": card_name           
         }
-        # --- (ARREGLO: Faltaba esta línea) ---
         await self.broadcast_to_game(message, game_id)
 
     async def notify_hide_secret(
@@ -417,6 +410,30 @@ class GameWebSocketManager:
             "player_name": player_name
         }
         await self.broadcast_to_game(message, game_id)
+        
+    async def notify_card_trade(
+        self, 
+        game_id: int, 
+        sender_id: int, 
+        sender_name: str,
+        objetive_id: int,       
+        objetive_name: str,     
+        card_name: str
+    ):
+        """
+        Notifica a todos que se inició un "Card Trade".
+        """
+        message = {
+            "type": "notify",
+            "description": "card_trade",     
+            "sender_id": sender_id,
+            "sender_name": sender_name,
+            "objetive_id": objetive_id,
+            "objetive_name": objetive_name,
+            # "card_name": card_name  
+        }
+        await self.broadcast_to_game(message, game_id)
+
 
     async def notify_dead_card_folly_started(
         self, game_id: int, player_id: int, player_name: str, way: str

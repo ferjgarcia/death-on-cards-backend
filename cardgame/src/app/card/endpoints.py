@@ -2,13 +2,15 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status, Response
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
 
+from app.models import db
 from settings import SECRET_KEY, ALGORITHM
 from app.models.db import get_db
 from app.card.services import CardService
-from app.card.models import Card
+from app.card.models import Card, CardTrade
 import logging
 from typing import List
 from app.game.models import Game
@@ -27,11 +29,14 @@ from app.card.schemas import (
     RevealSecretCardResponse,
     SendCardRequest,
     SendCardResponse,
+    CardTradeRequest,
+    #CardTradeChooseRequest,
     TransferRevealedSecretRequest,
     HideSecretCardRequest,
     DraftCardRequest,
     EarlyTrainRequest,
     AddToSetRequest,
+    #CardTradeResponse
     DeadCardFollyRequest,
     PointSuspicionRequest,
 )
@@ -686,7 +691,7 @@ async def transfer_revealed_secret_endpoint(
             detail=f"Internal error: {str(e)}"
         )
 
-@card_router.post("/event/send-card", response_model=SendCardResponse)
+@card_router.post("/event/send-card", status_code=status.HTTP_204_NO_CONTENT)
 async def send_card(
     send_card_request: SendCardRequest,
     db: Session = Depends(get_db),
@@ -694,32 +699,37 @@ async def send_card(
 ):
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        player_id = int(payload.get("sub"))
+        
+        sender_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
+        
+        recipient_id = send_card_request.player_id
         
         card_service = CardService(db)
         sent_card = card_service.send_card(
             game_id, 
-            player_id, 
+            sender_id,
             send_card_request.card_id,
-            send_card_request.target_player_id
+            recipient_id 
         )
         
         player_service = PlayerService(db)
-        sender = player_service.get_info_player(player_id)
-        receiver = player_service.get_info_player(send_card_request.target_player_id)
+        sender = player_service.get_info_player(sender_id)
+        
+        recipient = player_service.get_info_player(recipient_id)
     
         await websocket_manager.notify_card_sent(
             game_id=game_id,
             sender_id=sender.id,
             sender_name=sender.name,
-            receiver_id=receiver.id,
-            receiver_name=receiver.name,
+            recipient_id=recipient.id,
+            recipient_name=recipient.name,
             card_id=sent_card.id,
             card_name=sent_card.name,
         )
-        
-        return {"sent_card": sent_card}
+
+        return
+
     except HTTPException as e:
         raise e
     except JWTError:
@@ -814,6 +824,42 @@ async def add_to_set_endpoint(
         raise HTTPException(status_code=401, detail="Invalid token")
     except Exception as e:
         logger.error(f"Error adding to set: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Internal error: {str(e)}"
+        )
+
+@card_router.post("/event/card-trade", status_code=status.HTTP_204_NO_CONTENT)
+async def card_trade(
+    request: CardTradeRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    """
+    Maneja el evento "Card Trade".
+    Solo consume la carta y notifica a todos.
+    """
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        card_service = CardService(db)
+        
+        await card_service.play_card_trade(
+            game_id,
+            player_id,
+            request.event_card_id,
+            request.player_id,
+        )
+        
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        logger.error(f"Error playing Card Trade: {e}")
         raise HTTPException(
             status_code=500, detail=f"Internal error: {str(e)}"
         )

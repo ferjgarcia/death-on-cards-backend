@@ -1,6 +1,6 @@
 """Card Services."""
 
-from app.card.models import Card
+from app.card.models import Card, CardTrade
 from app.card.dtos import CardType
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, func
@@ -201,6 +201,166 @@ class CardService:
         
         self._db.commit()
         return taken_card
+
+    # --- Card Trade logic ---
+    def initiate_card_trade(self, game_id: int, sender_id: int, recipient_id: int, event_card_id: int) -> dict:
+        """Create a CardTrade entry and consume the event card. Returns recipient hand options."""
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+
+        sender = (
+            self._db.query(Player)
+            .filter(Player.id == sender_id, Player.game_id == game_id)
+            .first()
+        )
+        recipient = (
+            self._db.query(Player)
+            .filter(Player.id == recipient_id, Player.game_id == game_id)
+            .first()
+        )
+
+        if not sender or not recipient:
+            raise HTTPException(status_code=404, detail="Player not found in this game")
+
+        if sender_id == recipient_id:
+            raise HTTPException(status_code=400, detail="Cannot target yourself")
+
+        card_event = (
+            self._db.query(Card)
+            .filter(Card.id == event_card_id, Card.player_id == sender_id, Card.ubication == "HAND")
+            .first()
+        )
+        if not card_event or card_event.name != "Card trade":
+            raise HTTPException(status_code=400, detail="Invalid event card")
+
+        # consume event card to discard (same behavior as other events)
+        max_order = self._db.query(func.max(Card.discard_order)).filter(Card.game_id == game_id).scalar() or 0
+        next_discard_order = max_order + 1
+        card_event.ubication = "DISCARD"
+        card_event.player_id = None
+        card_event.discard_order = next_discard_order
+        card_event.is_visible = True
+        self._db.add(card_event)
+
+        # create trade record
+        trade = CardTrade(
+            game_id=game_id,
+            sender_id=sender_id,
+            recipient_id=recipient_id,
+            event_card_id=event_card_id,
+            status="AWAITING_SENDER_CHOICE",
+        )
+        self._db.add(trade)
+        self._db.commit()
+
+        # prepare recipient hand options
+        recipient_hand = (
+            self._db.query(Card)
+            .filter(Card.player_id == recipient_id, Card.ubication == "HAND")
+            .all()
+        )
+        cards = [{"id": c.id, "name": c.name} for c in recipient_hand]
+        return {"trade_id": trade.id, "cards": cards, "recipient": {"id": recipient.id, "name": recipient.name}}
+
+    def sender_choose_card(self, game_id: int, sender_id: int, event_card_id: int, selected_card_id: int) -> dict:
+        """Records sender's choice (card to take from recipient) and reserves the card."""
+        trade = (
+            self._db.query(CardTrade)
+            .filter(CardTrade.event_card_id == event_card_id, CardTrade.game_id == game_id)
+            .first()
+        )
+        if not trade:
+            raise HTTPException(status_code=404, detail="Trade not found")
+        if trade.sender_id != sender_id:
+            raise HTTPException(status_code=403, detail="Not the trade initiator")
+        if trade.status != "AWAITING_SENDER_CHOICE":
+            raise HTTPException(status_code=400, detail="Trade not in correct state")
+
+        # selected card must belong to recipient and be in hand
+        card = self._db.query(Card).filter(Card.id == selected_card_id, Card.player_id == trade.recipient_id, Card.ubication == "HAND").with_for_update().first()
+        if not card:
+            raise HTTPException(status_code=404, detail="Selected card not found in recipient's hand")
+
+        # reserve card to avoid being moved
+        card.ubication = "PENDING_TRADE"
+        self._db.add(card)
+
+        trade.sender_choice_card_id = selected_card_id
+        trade.status = "AWAITING_RECIPIENT_CHOICE"
+        self._db.add(trade)
+        self._db.commit()
+
+        return {"trade_id": trade.id, "reserved_card_id": selected_card_id}
+
+    def recipient_complete_trade(self, game_id: int, recipient_id: int, event_card_id: int, recipient_selected_card_id: int) -> dict:
+        """Recipient selects which card to give (from sender). Perform atomic swap and finalize trade."""
+        trade = (
+            self._db.query(CardTrade)
+            .filter(CardTrade.event_card_id == event_card_id, CardTrade.game_id == game_id)
+            .first()
+        )
+        if not trade:
+            raise HTTPException(status_code=404, detail="Trade not found")
+        if trade.recipient_id != recipient_id:
+            raise HTTPException(status_code=403, detail="Not the recipient for this trade")
+        if trade.status != "AWAITING_RECIPIENT_CHOICE":
+            raise HTTPException(status_code=400, detail="Trade not in correct state to complete")
+        if not trade.sender_choice_card_id:
+            raise HTTPException(status_code=400, detail="Sender choice not present")
+
+        # reserve recipient's chosen card (must belong to sender)
+        sender_card = self._db.query(Card).filter(Card.id == trade.sender_choice_card_id).with_for_update().first()
+        if not sender_card or sender_card.ubication != "PENDING_TRADE":
+            raise HTTPException(status_code=400, detail="Reserved sender card not available")
+
+        recipient_card = self._db.query(Card).filter(Card.id == recipient_selected_card_id, Card.player_id == trade.sender_id, Card.ubication == "HAND").with_for_update().first()
+        if not recipient_card:
+            raise HTTPException(status_code=404, detail="Selected recipient card not found in sender's hand")
+
+        # mark recipient_card as pending too
+        recipient_card.ubication = "PENDING_TRADE"
+        self._db.add(recipient_card)
+        self._db.flush()
+
+        # final safety: ensure both players won't exceed hand limits after swap (swap keeps counts equal)
+        hand_count_sender = self._db.query(Card).filter(Card.player_id == trade.sender_id, Card.ubication == "HAND").count()
+        hand_count_recipient = self._db.query(Card).filter(Card.player_id == trade.recipient_id, Card.ubication == "HAND").count()
+        if hand_count_sender > 6 or hand_count_recipient > 6:
+            raise HTTPException(status_code=400, detail="Hand size constraint violated")
+
+        # perform swap: sender takes sender_card (which currently belonged to recipient), recipient takes recipient_card (which belonged to sender)
+        card_from_recipient = sender_card
+        card_from_sender = recipient_card
+
+        card_from_recipient.player_id = trade.sender_id
+        card_from_recipient.ubication = "HAND"
+        card_from_recipient.is_visible = False
+
+        card_from_sender.player_id = trade.recipient_id
+        card_from_sender.ubication = "HAND"
+        card_from_sender.is_visible = False
+
+        trade.recipient_choice_card_id = recipient_selected_card_id
+        trade.status = "COMPLETED"
+        self._db.add(card_from_recipient)
+        self._db.add(card_from_sender)
+        self._db.add(trade)
+        self._db.commit()
+
+        # refresh names for notifications
+        player_service = PlayerService(self._db)
+        sender_info = player_service.get_info_player(trade.sender_id)
+        recipient_info = player_service.get_info_player(trade.recipient_id)
+
+        return {
+            "sender_id": trade.sender_id,
+            "sender_name": sender_info.name,
+            "recipient_id": trade.recipient_id,
+            "recipient_name": recipient_info.name,
+            "card_taken": {"id": card_from_recipient.id, "name": card_from_recipient.name},
+            "card_given": {"id": card_from_sender.id, "name": card_from_sender.name},
+        }
 
     def _refill_draft(self, game_id: int) -> list[Card]: 
         """
@@ -1366,7 +1526,63 @@ class CardService:
         
         self._db.commit()
         return card_to_add
-    
+
+    async def play_card_trade(
+        self, game_id: int, player_id: int, card_event_id: int, target_player_id: int
+    ):
+        """
+        Valida y consume "Card Trade".
+        Solo notifica a todos que la acción comenzó.
+        """
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+            
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(status_code=403, detail="Player not in this game")
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        target_player = (
+            self._db.query(Player)
+            .filter(Player.id == target_player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not target_player:
+            raise HTTPException(status_code=404, detail="Target player not found")
+
+        card_event = self._db.query(Card).filter(
+            Card.id == card_event_id, 
+            Card.player_id == player_id, 
+            Card.ubication == "HAND"
+        ).first()
+        
+        if not card_event or card_event.name != "Card trade": 
+            raise HTTPException(status_code=400, detail="Invalid event card")
+
+        max_order = (self._db.query(func.max(Card.discard_order)).filter(Card.game_id == game_id).scalar() or 0)
+        card_event.ubication = "DISCARD"
+        card_event.player_id = None
+        card_event.discard_order = max_order + 1
+        card_event.is_visible = True
+        self._db.add(card_event)
+        
+        player_service = PlayerService(self._db)
+        player_name = player_service.get_info_player(player_id).name
+        target_name = player_service.get_info_player(target_player_id).name
+        
+        await websocket_manager.notify_card_trade(
+            game_id, player_id, player_name, target_player_id, target_name, card_event.name
+        )
+        
+        self._db.commit()
+        return {"detail": "Card Trade event played."}    
     def _calculate_vote_results(self, votes: Dict[int, int]) -> dict:
         """
         Helper para contar los votos y encontrar al más votado.
