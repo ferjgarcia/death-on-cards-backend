@@ -146,3 +146,7 @@ class DelayEscapeRequest(BaseModel):
     """Request to play the 'Delay Escape' event card."""
 
     card_event_id: int
+
+class DeadCardFollyRequest(BaseModel):
+    way: str  
+    card_event_id: int
