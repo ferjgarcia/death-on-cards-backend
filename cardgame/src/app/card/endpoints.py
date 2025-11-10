@@ -1,6 +1,6 @@
 """Card Endpoints."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Response
 from sqlalchemy.orm import Session
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
@@ -32,6 +32,7 @@ from app.card.schemas import (
     DraftCardRequest,
     EarlyTrainRequest,
     AddToSetRequest,
+    DeadCardFollyRequest,
     PointSuspicionRequest,
 )
 from app.player.models import Player
@@ -813,6 +814,39 @@ async def add_to_set_endpoint(
         raise HTTPException(status_code=401, detail="Invalid token")
     except Exception as e:
         logger.error(f"Error adding to set: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Internal error: {str(e)}"
+        )
+    
+@card_router.post("/event/dead-card-folly", status_code=status.HTTP_204_NO_CONTENT)
+async def dead_card_folly(
+    request: DeadCardFollyRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    """
+    Maneja el evento "Dead Card Folly".
+    Solo consume la carta y notifica a todos.
+    """
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        card_service = CardService(db)
+        
+        await card_service.play_dead_card_folly(
+            game_id, player_id, request.card_event_id, request.way
+        )
+        
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        logger.error(f"Error playing Dead Card Folly: {e}")
         raise HTTPException(
             status_code=500, detail=f"Internal error: {str(e)}"
         )

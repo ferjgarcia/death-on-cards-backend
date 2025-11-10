@@ -1494,3 +1494,55 @@ class CardService:
         )
         
         return {"detail": "Vote complete. Result notified."}
+
+
+    async def play_dead_card_folly(
+        self, game_id: int, player_id: int, card_event_id: int, way: str
+    ):
+        """
+        FASE 1: Valida y consume "Dead Card Folly".
+        Solo notifica a todos que la acción comenzó.
+        """
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+        
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(status_code=403, detail="Player not in this game")
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        card_event = self._db.query(Card).filter(
+            Card.id == card_event_id, 
+            Card.player_id == player_id, 
+            Card.ubication == "HAND"
+        ).first()
+        
+        if not card_event or card_event.name != "Dead card folly": 
+            raise HTTPException(status_code=400, detail="Invalid event card")
+            
+        if way not in ["left", "right"]:
+            raise HTTPException(status_code=400, detail="Invalid 'way' parameter. Must be 'left' or 'right'.")
+
+        max_order = (self._db.query(func.max(Card.discard_order)).filter(Card.game_id == game_id).scalar() or 0)
+        card_event.ubication = "DISCARD"
+        card_event.player_id = None
+        card_event.discard_order = max_order + 1
+        card_event.is_visible = True
+        self._db.add(card_event)
+
+        player_service = PlayerService(self._db)
+        player_name = player_service.get_info_player(player_id).name
+        
+        await websocket_manager.notify_dead_card_folly_started(
+            game_id, player_id, player_name, way
+        )
+        
+        self._db.commit()
+        return {"detail": "Dead Card Folly event played."}

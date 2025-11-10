@@ -1,5 +1,5 @@
 from typing import Dict, Any
-from fastapi import WebSocket, HTTPException
+from fastapi import WebSocket, HTTPException, HTTPException
 import logging
 
 logger = logging.getLogger(__name__)
@@ -415,6 +415,19 @@ class GameWebSocketManager:
             "description": "murderer_reveal",
             "player_id": player_id,
             "player_name": player_name
+        }
+        await self.broadcast_to_game(message, game_id)
+
+    async def notify_dead_card_folly_started(
+        self, game_id: int, player_id: int, player_name: str, way: str
+    ):
+        """Notifica que se jugó 'Dead Card Folly'."""
+        message = {
+            "type": "notify",
+            "description": "dead_card_folly", 
+            "player_id": player_id,
+            "player_name": player_name,
+            "way": way,
         }
         await self.broadcast_to_game(message, game_id)
 

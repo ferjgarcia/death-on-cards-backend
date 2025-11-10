@@ -151,3 +151,6 @@ class PointSuspicionRequest(BaseModel):
     phase: int  # 1 para iniciar, 2 para votar
     card_event_id: Optional[int] = None
     player_selected_id: Optional[int] = None
+class DeadCardFollyRequest(BaseModel):
+    way: str  
+    card_event_id: int
