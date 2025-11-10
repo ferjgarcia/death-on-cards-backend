@@ -83,6 +83,13 @@ class CardService:
             raise HTTPException(
                 status_code=403, detail="Player not in this game"
             )
+        
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        player_service = PlayerService(self._db)
+        if player_service.get_attribute_player(player_id, "is_disgrace_social"):
+            raise HTTPException(status_code=403, detail="Player is in social disgrace")
 
         card_event = (
             self._db.query(Card)
@@ -105,8 +112,6 @@ class CardService:
                 detail="You can only play event cards from your hand.",
             )
 
-        if game.current_turn != player_id:
-            raise HTTPException(status_code=403, detail="Not your turn")
 
         top_discards = self.get_last_five_discard(game_id)
         return top_discards
@@ -151,6 +156,10 @@ class CardService:
 
         if game.current_turn != player_id:
             raise HTTPException(status_code=403, detail="Not your turn")
+        
+        player_service = PlayerService(self._db)
+        if player_service.get_attribute_player(player_id, "is_disgrace_social"):
+            raise HTTPException(status_code=403, detail="Player is in social disgrace")
 
         card_event = (
             self._db.query(Card)
@@ -250,6 +259,8 @@ class CardService:
             raise HTTPException(status_code=403, detail="Player not in this game")
         if game.current_turn != player_id:
             raise HTTPException(status_code=403, detail="Not your turn")
+        player_service = PlayerService(self._db)
+
         card_to_take = self._db.get(Card, selected_card_id)
         if (
             not card_to_take 
@@ -601,6 +612,11 @@ class CardService:
             )
         if game.current_turn != player_id:
             raise HTTPException(status_code=403, detail="Not your turn")
+        
+        player_service = PlayerService(self._db)
+        if player_service.get_attribute_player(player_id, "is_disgrace_social"):
+            raise HTTPException(status_code=403, detail="Player is in social disgrace")
+        
         if not cards_id or not isinstance(cards_id, list):
             raise HTTPException(status_code=400, detail="Invalid card ID list")
         selected_cards = (
@@ -694,6 +710,11 @@ class CardService:
             )
         if game.current_turn != player_id:
             raise HTTPException(status_code=403, detail="Not your turn")
+        
+        player_service = PlayerService(self._db)
+        if player_service.get_attribute_player(player_id, "is_disgrace_social"):
+            raise HTTPException(status_code=403, detail="Player is in social disgrace")
+        
         if not cards_id or not isinstance(cards_id, list):
             raise HTTPException(status_code=400, detail="Invalid card ID list")
         stolen_cards = self._db.query(Card).filter(Card.id.in_(cards_id)).all()
@@ -749,6 +770,10 @@ class CardService:
 
         if game.current_turn != player_id:
             raise HTTPException(status_code=403, detail="Not your turn")
+        
+        player_service = PlayerService(self._db)
+        if player_service.get_attribute_player(player_id, "is_disgrace_social"):
+            raise HTTPException(status_code=403, detail="Player is in social disgrace")
 
         event_card = (
             self._db.query(Card)
@@ -848,6 +873,10 @@ class CardService:
 
         if game.current_turn != player_id:
             raise HTTPException(status_code=403, detail="Not your turn")
+        
+        player_service = PlayerService(self._db)
+        if player_service.get_attribute_player(player_id, "is_disgrace_social"):
+            raise HTTPException(status_code=403, detail="Player is in social disgrace")
 
         event_card = (
             self._db.query(Card)
@@ -1107,6 +1136,10 @@ class CardService:
 
         if game.current_turn != player_id:
             raise HTTPException(status_code=403, detail="Not your turn")
+        
+        player_service = PlayerService(self._db)
+        if player_service.get_attribute_player(player_id, "is_disgrace_social"):
+            raise HTTPException(status_code=403, detail="Player is in social disgrace")
 
         if player_id == target_player_id:
              raise HTTPException(status_code=400, detail="Cannot send card to yourself")
@@ -1166,6 +1199,10 @@ class CardService:
 
         if game.current_turn != player_id:
             raise HTTPException(status_code=403, detail="Not your turn")
+        
+        player_service = PlayerService(self._db)
+        if player_service.get_attribute_player(player_id, "is_disgrace_social"):
+            raise HTTPException(status_code=403, detail="Player is in social disgrace")
 
         card_event = self._db.query(Card).filter(
             Card.id == card_event_id, 
@@ -1256,6 +1293,10 @@ class CardService:
 
         if game.current_turn != player_id:
             raise HTTPException(status_code=403, detail="Not your turn")
+        
+        player_service = PlayerService(self._db)
+        if player_service.get_attribute_player(player_id, "is_disgrace_social"):
+            raise HTTPException(status_code=403, detail="Player is in social disgrace")
 
         card_to_add = self._db.query(Card).filter(
             Card.id == card_id, 

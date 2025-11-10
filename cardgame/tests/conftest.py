@@ -14,31 +14,6 @@ SQLALCHEMY_DATABASE_URL = "sqlite:///./test.db"
 engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-# --- SESSION AND CLEANUP FIXTURE (unchanged) ---
-@pytest.fixture(scope="function")
-def app():
-    """
-    Creates a fresh FastAPI application instance for each test,
-    with the test database already configured.
-    """
-    # Import the base app INSIDE the fixture
-    from main import app as main_app
-
-    def override_get_db():
-        try:
-            db = TestingSessionLocal()
-            yield db
-        finally:
-            db.close()
-    
-    # Apply the override to this fresh app instance
-    main_app.dependency_overrides[get_db] = override_get_db
-    
-    yield main_app # The test runs with this configured app
-    
-    # Clear the override after the test to avoid affecting others
-    main_app.dependency_overrides.clear()
-
 # --- SESSION AND CLEANUP FIXTURE ---
 @pytest.fixture(scope="function")
 def db_session():
@@ -47,10 +22,35 @@ def db_session():
     yield session
     session.close()
     Base.metadata.drop_all(bind=engine)
+
+# --- SESSION AND CLEANUP FIXTURE (unchanged) ---
+@pytest.fixture(scope="function")
+def app(db_session):
+    """
+    Creates a fresh FastAPI application instance for each test,
+    with the test database already configured.
+    The app will use the SAME db_session as the test.
+    """
+    # Import the base app INSIDE the fixture
+    from main import app as main_app
+
+    def override_get_db():
+        try:
+            yield db_session  # Use the same session as the test
+        finally:
+            pass  # Don't close it here, let the db_session fixture handle cleanup
+    
+    # Apply the override to this fresh app instance
+    main_app.dependency_overrides[get_db] = override_get_db
+    
+    yield main_app # The test runs with this configured app
+    
+    # Clear the override after the test to avoid affecting others
+    main_app.dependency_overrides.clear()
     
 # --- THE TEST CLIENT NOW DEPENDS ON THE 'app' FIXTURE ---
 @pytest.fixture
-def client(app, db_session): # Now requests the 'app' fixture
+def client(app): # Now requests the 'app' fixture
     """
     Provides a TestClient instance using a fresh app for each test.
     """

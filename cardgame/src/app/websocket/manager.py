@@ -460,6 +460,30 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
         
+    async def notify_fallen_disgrace_social(self, game_id: int, player_id: int, player_name: str):
+        """
+        Notify all players that a player has fallen into disgrace social.
+        """
+        message = {
+            "type": "notify",
+            "description": "fallen_disgrace_social",
+            "player_id": player_id,
+            "player_name": player_name
+        }
+        await self.broadcast_to_game(message, game_id)
+
+    async def notify_left_disgrace_social(self, game_id: int, player_id: int, player_name: str):
+        """
+        Notify all players that a player has left disgrace social.
+        """
+        message = {
+            "type": "notify",
+            "description": "left_disgrace_social",
+            "player_id": player_id,
+            "player_name": player_name
+        }
+        await self.broadcast_to_game(message, game_id)
+
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
         Broadcasts a message to all players in a specific game.
