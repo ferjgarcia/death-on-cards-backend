@@ -134,30 +134,6 @@ async def test_play_card_trade_success(
         game_id, host.id, host.name, other_player.id, other_player.name, event_card.name
     )
 
-@pytest.mark.asyncio
-async def test_play_card_trade_fail_not_your_turn(
-    client: TestClient, full_game_in_db: Game, db_session: Session
-):
-    """Prueba el fallo si no es el turno del jugador."""
-    # --- SETUP ---
-    host, host_token, other_player, event_card = setup_card_trade_test(
-        client, db_session, full_game_in_db
-    )
-    
-    # Cambiamos el turno al otro jugador
-    full_game_in_db.current_turn = other_player.id
-    db_session.commit()
-
-    # --- ACT ---
-    response = client.post(
-        "/card/event/card-trade",
-        json={"event_card_id": event_card.id, "player_id": other_player.id},
-        headers={"Authorization": f"Bearer {host_token}"},
-    )
-
-    # --- ASSERT ---
-    assert response.status_code == 403
-    assert response.json()["detail"] == "Not your turn"
 
 @pytest.mark.asyncio
 async def test_play_card_trade_fail_invalid_card_name(

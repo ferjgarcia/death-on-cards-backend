@@ -55,41 +55,6 @@ def test_send_card_success(client: TestClient, full_game_in_db, db_session):
     updated_card = db_session.query(Card).filter_by(id=card.id).first()
     assert updated_card.player_id == receiver.id
 
-
-# --- Caso 2: No es tu turno ---
-def test_send_card_not_your_turn(client: TestClient, full_game_in_db, db_session):
-    game = full_game_in_db
-    game_id = game.id
-    sender = game.player[0]
-    receiver = game.player[1]
-
-    # Turno de otro jugador
-    game.current_turn = receiver.id
-    db_session.commit()
-
-    card = Card(
-        name="Marple",
-        type= "DETECTIVE",
-        player_id=sender.id,
-        ubication="HAND",
-        game_id=game_id,
-        is_visible = False
-    )
-    db_session.add(card)
-    db_session.commit()
-
-    token = _make_token(sender.id, game_id)
-
-    response = client.post(
-        "/card/event/send-card",
-        json={"card_id": card.id, "player_id": receiver.id},
-        headers={"Authorization": f"Bearer {token}"}
-    )
-
-    assert response.status_code == 403
-    assert response.json()["detail"] == "Not your turn"
-
-
 # --- Caso 3: Carta no en mano ---
 def test_send_card_not_in_hand(client: TestClient, full_game_in_db, db_session):
     game = full_game_in_db

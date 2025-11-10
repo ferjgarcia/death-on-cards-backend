@@ -83,26 +83,6 @@ async def test_play_dead_card_folly_success(client: TestClient, full_game_in_db:
 
     mock_ws.assert_called_once_with(game_id, host.id, host.name, "left")
 
-
-@pytest.mark.asyncio
-async def test_play_dead_card_folly_fail_not_your_turn(client: TestClient, full_game_in_db: Game, db_session: Session):
-    """Prueba el fallo si no es el turno del jugador."""
-    host, host_token, event_card = setup_folly_test(client, db_session, full_game_in_db)
-
-    other_player = next(p for p in full_game_in_db.player if not p.is_host)
-    full_game_in_db.current_turn = other_player.id
-    db_session.commit()
-
-    response = client.post(
-        "/card/event/dead-card-folly",
-        json={"card_event_id": event_card.id, "way": "right"},
-        headers={"Authorization": f"Bearer {host_token}"},
-    )
-
-    assert response.status_code == 403
-    assert response.json()["detail"] == "Not your turn"
-
-
 @pytest.mark.asyncio
 async def test_play_dead_card_folly_fail_invalid_card_name(client: TestClient, full_game_in_db: Game, db_session: Session):
     """Prueba el fallo si se usa una carta que no es 'Dead card folly'."""

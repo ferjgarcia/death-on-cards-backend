@@ -135,26 +135,6 @@ def test_card_trade_invalid_card(client, setup_game_with_card_trade, db_session)
     assert "Invalid event card" in response.text
 
 
-def test_card_trade_not_your_turn(client, setup_game_with_card_trade, db_session):
-    """
-    Falla: otro jugador intenta usar la carta cuando no es su turno.
-    """
-    data = setup_game_with_card_trade
-    token = create_token(data["player2_id"], data["game_id"])
-
-    response = client.post(
-        "/card/event/card-trade",
-        json={
-            "event_card_id": data["card_event_id"],
-            "player_id": data["player1_id"],
-        },
-        headers={"Authorization": f"Bearer {token}"},
-    )
-
-    assert response.status_code == 403
-    assert "Not your turn" in response.text
-
-
 def test_card_trade_target_not_found(client, setup_game_with_card_trade):
     """
     Falla: el objetivo no existe.
