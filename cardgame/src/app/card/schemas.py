@@ -147,11 +147,11 @@ class DelayEscapeRequest(BaseModel):
 
     card_event_id: int
     
-class CardTradeResponse(BaseModel):
-    """"Respose for the 'CardTrade' event."""
-    
-    player_id: int
-    event_card_id: int
+#class CardTradeResponse(BaseModel):
+#    """"Respose for the 'CardTrade' event."""
+#    
+#    player_id: int
+#    event_card_id: int
 
 
 class CardTradeRequest(BaseModel):
@@ -165,7 +165,7 @@ class CardTradeRequest(BaseModel):
     event_card_id: int
 
 
-class CardTradeChooseRequest(BaseModel):
-    """Used by sender and recipient to choose which card participates in the trade."""
-    event_card_id: int
-    selected_card_id: int
+#class CardTradeChooseRequest(BaseModel):
+#    """Used by sender and recipient to choose which card participates in the trade."""
+#    event_card_id: int
+#    selected_card_id: int

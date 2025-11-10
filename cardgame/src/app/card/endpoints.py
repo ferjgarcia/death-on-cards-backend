@@ -1,6 +1,6 @@
 """Card Endpoints."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from fastapi.security import OAuth2PasswordBearer
@@ -30,13 +30,13 @@ from app.card.schemas import (
     SendCardRequest,
     SendCardResponse,
     CardTradeRequest,
-    CardTradeChooseRequest,
+    #CardTradeChooseRequest,
     TransferRevealedSecretRequest,
     HideSecretCardRequest,
     DraftCardRequest,
     EarlyTrainRequest,
     AddToSetRequest,
-    CardTradeResponse
+    #CardTradeResponse
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -746,175 +746,212 @@ async def add_to_set_endpoint(
             status_code=500, detail=f"Internal error: {str(e)}"
         )
 
-@card_router.post("/event/card-trade", status_code=status.HTTP_200_OK)
+#@card_router.post("/event/card-trade", status_code=status.HTTP_200_OK)
+#async def card_trade(
+#    trade_request: CardTradeRequest,  
+#    db: Session = Depends(get_db),
+#    token: str = Depends(oauth2_scheme),
+#):
+#    try:
+#        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+#        sender_id = int(payload.get("sub"))
+#        game_id = payload.get("game_id")
+#
+#        recipient_id = trade_request.player_id
+#        event_card_id = trade_request.event_card_id
+#
+#        # Validar juego y jugadores
+#        game = db.query(Game).filter(Game.id == game_id).first()
+#        if not game:
+#            raise HTTPException(status_code=404, detail="Game not found")
+#
+#        if game.current_turn != sender_id:
+#            raise HTTPException(status_code=403, detail="Not your turn")
+#
+#        sender = db.query(Player).filter(Player.id == sender_id, Player.game_id == game_id).first()
+#        recipient = db.query(Player).filter(Player.id == recipient_id, Player.game_id == game_id).first()
+#
+#        if not recipient:
+#            raise HTTPException(status_code=404, detail="Recipient not found in game")
+#
+#        if sender_id == recipient_id:
+#            raise HTTPException(status_code=400, detail="Cannot trade with yourself")
+#
+#        # Validar que el sender tenga la carta "Trade" en mano
+#        event_card = db.query(Card).filter(
+#            Card.id == event_card_id,
+#            Card.player_id == sender_id,
+#            Card.ubication == "HAND",
+#            Card.game_id == game_id
+#        ).first()
+#
+#        if not event_card:
+#            raise HTTPException(status_code=404, detail="Trade card not found in your hand")
+#
+#        # Crear evento de trade pendiente
+#        card_trade = CardTrade(
+#            game_id=game_id,
+#            sender_id=sender_id,
+#            recipient_id=recipient_id,
+#            event_card_id=event_card_id,
+#            # status="PENDING"
+#        )
+#
+#        db.add(card_trade)
+#        db.commit()
+#        db.refresh(card_trade)
+#
+#        # Notificar por WebSocket
+#        player_service = PlayerService(db)
+#        sender_info = player_service.get_info_player(sender_id)
+#        recipient_info = player_service.get_info_player(recipient_id)
+#
+#        await websocket_manager.notify_card_trade(
+#            game_id=game.id,
+#            sender_id=sender_info.id,
+#            sender_name=sender_info.name,
+#            recipient_id=recipient_info.id,
+#            recipient_name=recipient_info.name,
+#            card_name=event_card.name
+#        )
+#
+#        return {"detail": "Card trade event created successfully", "status": "PENDING"}
+#
+#    except JWTError:
+#        raise HTTPException(status_code=401, detail="Invalid token")
+#    except HTTPException as e:
+#        raise e
+#    except Exception as e:
+#        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+# 
+#
+#@card_router.post("/event/card-trade/confirm", status_code=200)
+#async def confirm_card_trade(
+#    request: dict,
+#    db: Session = Depends(get_db),
+#    token: str = Depends(oauth2_scheme),
+#):
+#    try:
+#        # --- Autenticación ---
+#        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+#        sender_id = int(payload.get("sub"))
+#        game_id = payload.get("game_id")
+#
+#        trade_id = request.get("trade_id")
+#        sender_choice_card_id = request.get("sender_choice_card_id")
+#        recipient_choice_card_id = request.get("recipient_choice_card_id")
+#
+#        # --- Validar que el trade exista ---
+#        trade = db.query(CardTrade).filter_by(id=trade_id, game_id=game_id).first()
+#        if not trade:
+#            print(f"🎮 trade={trade}")
+#            raise HTTPException(status_code=404, detail="Trade not found")
+#
+#        # if trade.status != "PENDING":
+#        #     raise HTTPException(status_code=400, detail="Trade already completed")
+#
+#        # --- Validar que el que confirma sea el iniciador ---
+#        if trade.sender_id != sender_id:
+#            raise HTTPException(status_code=403, detail="Only trade initiator can confirm the trade")
+#
+#        # --- Obtener jugadores ---
+#        sender = db.query(Player).filter_by(id=trade.sender_id, game_id=game_id).first()
+#        recipient = db.query(Player).filter_by(id=trade.recipient_id, game_id=game_id).first()
+#        if not sender or not recipient:
+#            print(f"👤 sender={sender}")
+#            print(f"🎯 recipient={recipient}")
+#            raise HTTPException(status_code=404, detail="One of the players not found")
+#
+#        # --- Obtener cartas ---
+#        sender_card = db.query(Card).filter_by(
+#            id=sender_choice_card_id, player_id=sender.id, ubication="HAND"
+#        ).first()
+#        if not sender_card:
+#            print(f"🂠 sender_card={sender_card}")
+#            raise HTTPException(status_code=404, detail="Sender card not found in hand")
+#        
+#        recipient_card = db.query(Card).filter_by(
+#            id=recipient_choice_card_id, player_id=recipient.id, ubication="HAND"
+#        ).first()
+#        if not recipient_card:
+#            print(f"🂡 recipient_card={recipient_card}")
+#            raise HTTPException(status_code=404, detail="Recipient card not found in hand")
+#
+#        # --- Validar límite de 6 cartas ---
+#        sender_hand_count = db.query(Card).filter_by(player_id=sender.id, ubication="HAND").count()
+#        recipient_hand_count = db.query(Card).filter_by(player_id=recipient.id, ubication="HAND").count()
+#        if sender_hand_count > 6 or recipient_hand_count > 6:
+#            raise HTTPException(status_code=400, detail="A player already has 6 cards")
+#
+#        # --- Intercambiar las cartas ---
+#        sender_card.player_id, recipient_card.player_id = recipient.id, sender.id
+#
+#        # Actualizar el trade
+#        trade.sender_choice_card_id = sender_choice_card_id
+#        trade.recipient_choice_card_id = recipient_choice_card_id
+#        # trade.status = "COMPLETED"
+#
+#        db.commit()
+#        db.refresh(trade)
+#
+#        # --- Notificar por websocket ---
+#        await websocket_manager.notify(
+#            game_id=game_id,
+#            type="notify",
+#            description="card_trade_completed",
+#            sender_id=sender.id,
+#            sender_name=sender.name,
+#            objective_id=recipient.id,
+#            objective_name=recipient.name,
+#        )
+#
+#        return {
+#            "detail": "Trade completed successfully",
+#            "trade_id": trade.id,
+#            "sender_card_received": recipient_card.id,
+#            "recipient_card_received": sender_card.id,
+#        }
+#
+#    except JWTError:
+#        raise HTTPException(status_code=401, detail="Invalid token")
+#    except HTTPException as e:
+#        raise e
+#    except Exception as e:
+#        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+#
+
+@card_router.post("/event/card-trade", status_code=status.HTTP_204_NO_CONTENT)
 async def card_trade(
-    trade_request: CardTradeRequest,  
+    request: CardTradeRequest,
     db: Session = Depends(get_db),
     token: str = Depends(oauth2_scheme),
 ):
+    """
+    Maneja el evento "Card Trade".
+    Solo consume la carta y notifica a todos.
+    """
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        sender_id = int(payload.get("sub"))
+        player_id = int(payload.get("sub"))
         game_id = payload.get("game_id")
 
-        recipient_id = trade_request.player_id
-        event_card_id = trade_request.event_card_id
-
-        # Validar juego y jugadores
-        game = db.query(Game).filter(Game.id == game_id).first()
-        if not game:
-            raise HTTPException(status_code=404, detail="Game not found")
-
-        if game.current_turn != sender_id:
-            raise HTTPException(status_code=403, detail="Not your turn")
-
-        sender = db.query(Player).filter(Player.id == sender_id, Player.game_id == game_id).first()
-        recipient = db.query(Player).filter(Player.id == recipient_id, Player.game_id == game_id).first()
-
-        if not recipient:
-            raise HTTPException(status_code=404, detail="Recipient not found in game")
-
-        if sender_id == recipient_id:
-            raise HTTPException(status_code=400, detail="Cannot trade with yourself")
-
-        # Validar que el sender tenga la carta "Trade" en mano
-        event_card = db.query(Card).filter(
-            Card.id == event_card_id,
-            Card.player_id == sender_id,
-            Card.ubication == "HAND",
-            Card.game_id == game_id
-        ).first()
-
-        if not event_card:
-            raise HTTPException(status_code=404, detail="Trade card not found in your hand")
-
-        # Crear evento de trade pendiente
-        card_trade = CardTrade(
-            game_id=game_id,
-            sender_id=sender_id,
-            recipient_id=recipient_id,
-            event_card_id=event_card_id,
-            # status="PENDING"
-        )
-
-        db.add(card_trade)
-        db.commit()
-        db.refresh(card_trade)
-
-        # Notificar por WebSocket
-        player_service = PlayerService(db)
-        sender_info = player_service.get_info_player(sender_id)
-        recipient_info = player_service.get_info_player(recipient_id)
-
-        await websocket_manager.notify_card_trade(
-            game_id=game.id,
-            sender_id=sender_info.id,
-            sender_name=sender_info.name,
-            recipient_id=recipient_info.id,
-            recipient_name=recipient_info.name,
-            card_name=event_card.name
-        )
-
-        return {"detail": "Card trade event created successfully", "status": "PENDING"}
-
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Invalid token")
-    except HTTPException as e:
-        raise e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
- 
-
-@card_router.post("/event/card-trade/confirm", status_code=200)
-async def confirm_card_trade(
-    request: dict,
-    db: Session = Depends(get_db),
-    token: str = Depends(oauth2_scheme),
-):
-    try:
-        # --- Autenticación ---
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        sender_id = int(payload.get("sub"))
-        game_id = payload.get("game_id")
-
-        trade_id = request.get("trade_id")
-        sender_choice_card_id = request.get("sender_choice_card_id")
-        recipient_choice_card_id = request.get("recipient_choice_card_id")
-
-        # --- Validar que el trade exista ---
-        trade = db.query(CardTrade).filter_by(id=trade_id, game_id=game_id).first()
-        if not trade:
-            print(f"🎮 trade={trade}")
-            raise HTTPException(status_code=404, detail="Trade not found")
-
-        # if trade.status != "PENDING":
-        #     raise HTTPException(status_code=400, detail="Trade already completed")
-
-        # --- Validar que el que confirma sea el iniciador ---
-        if trade.sender_id != sender_id:
-            raise HTTPException(status_code=403, detail="Only trade initiator can confirm the trade")
-
-        # --- Obtener jugadores ---
-        sender = db.query(Player).filter_by(id=trade.sender_id, game_id=game_id).first()
-        recipient = db.query(Player).filter_by(id=trade.recipient_id, game_id=game_id).first()
-        if not sender or not recipient:
-            print(f"👤 sender={sender}")
-            print(f"🎯 recipient={recipient}")
-            raise HTTPException(status_code=404, detail="One of the players not found")
-
-        # --- Obtener cartas ---
-        sender_card = db.query(Card).filter_by(
-            id=sender_choice_card_id, player_id=sender.id, ubication="HAND"
-        ).first()
-        if not sender_card:
-            print(f"🂠 sender_card={sender_card}")
-            raise HTTPException(status_code=404, detail="Sender card not found in hand")
+        card_service = CardService(db)
         
-        recipient_card = db.query(Card).filter_by(
-            id=recipient_choice_card_id, player_id=recipient.id, ubication="HAND"
-        ).first()
-        if not recipient_card:
-            print(f"🂡 recipient_card={recipient_card}")
-            raise HTTPException(status_code=404, detail="Recipient card not found in hand")
-
-        # --- Validar límite de 6 cartas ---
-        sender_hand_count = db.query(Card).filter_by(player_id=sender.id, ubication="HAND").count()
-        recipient_hand_count = db.query(Card).filter_by(player_id=recipient.id, ubication="HAND").count()
-        if sender_hand_count > 6 or recipient_hand_count > 6:
-            raise HTTPException(status_code=400, detail="A player already has 6 cards")
-
-        # --- Intercambiar las cartas ---
-        sender_card.player_id, recipient_card.player_id = recipient.id, sender.id
-
-        # Actualizar el trade
-        trade.sender_choice_card_id = sender_choice_card_id
-        trade.recipient_choice_card_id = recipient_choice_card_id
-        # trade.status = "COMPLETED"
-
-        db.commit()
-        db.refresh(trade)
-
-        # --- Notificar por websocket ---
-        await websocket_manager.notify(
-            game_id=game_id,
-            type="notify",
-            description="card_trade_completed",
-            sender_id=sender.id,
-            sender_name=sender.name,
-            objective_id=recipient.id,
-            objective_name=recipient.name,
+        await card_service.play_card_trade(
+            game_id,
+            player_id,
+            request.event_card_id,
+            request.player_id,
         )
+        
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
-        return {
-            "detail": "Trade completed successfully",
-            "trade_id": trade.id,
-            "sender_card_received": recipient_card.id,
-            "recipient_card_received": sender_card.id,
-        }
-
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Invalid token")
     except HTTPException as e:
         raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+        logger.error(f"Error playing Card Trade: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Internal error: {str(e)}"
+        )

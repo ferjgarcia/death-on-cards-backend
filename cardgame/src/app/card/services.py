@@ -1484,3 +1484,60 @@ class CardService:
         
         self._db.commit()
         return card_to_add
+
+    async def play_card_trade(
+        self, game_id: int, player_id: int, card_event_id: int, target_player_id: int
+    ):
+        """
+        Valida y consume "Card Trade".
+        Solo notifica a todos que la acción comenzó.
+        """
+        game = self._db.query(Game).filter(Game.id == game_id).first()
+        if not game:
+            raise HTTPException(status_code=404, detail="Game not found")
+            
+        player = (
+            self._db.query(Player)
+            .filter(Player.id == player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not player:
+            raise HTTPException(status_code=403, detail="Player not in this game")
+
+        if game.current_turn != player_id:
+            raise HTTPException(status_code=403, detail="Not your turn")
+
+        target_player = (
+            self._db.query(Player)
+            .filter(Player.id == target_player_id, Player.game_id == game_id)
+            .first()
+        )
+        if not target_player:
+            raise HTTPException(status_code=404, detail="Target player not found")
+
+        card_event = self._db.query(Card).filter(
+            Card.id == card_event_id, 
+            Card.player_id == player_id, 
+            Card.ubication == "HAND"
+        ).first()
+        
+        if not card_event or card_event.name != "Card trade": 
+            raise HTTPException(status_code=400, detail="Invalid event card")
+
+        max_order = (self._db.query(func.max(Card.discard_order)).filter(Card.game_id == game_id).scalar() or 0)
+        card_event.ubication = "DISCARD"
+        card_event.player_id = None
+        card_event.discard_order = max_order + 1
+        card_event.is_visible = True
+        self._db.add(card_event)
+        
+        player_service = PlayerService(self._db)
+        player_name = player_service.get_info_player(player_id).name
+        target_name = player_service.get_info_player(target_player_id).name
+        
+        await websocket_manager.notify_card_trade(
+            game_id, player_id, player_name, target_player_id, target_name, card_event.name
+        )
+        
+        self._db.commit()
+        return {"detail": "Card Trade event played."}
