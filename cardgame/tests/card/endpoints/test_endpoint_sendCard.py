@@ -45,10 +45,10 @@ def test_send_card_success(client: TestClient, full_game_in_db, db_session):
         headers={"Authorization": f"Bearer {token}"}
     )
 
-    assert response.status_code == 200
-    data = response.json()
-    assert "sent_card" in data
-    assert data["sent_card"]["id"] == card.id
+    assert response.status_code == 204
+    # data = response.json()
+    # assert "sent_card" in data
+    # assert data["sent_card"]["id"] == card.id
 
     # Verificar que la carta cambió de dueño
     db_session.expire_all()
@@ -230,7 +230,7 @@ async def test_send_card_triggers_websocket_notification(
         headers={"Authorization": f"Bearer {token}"}
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 204
 
     # Verificar que el WS fue llamado correctamente
     mock_notify.assert_awaited_once()

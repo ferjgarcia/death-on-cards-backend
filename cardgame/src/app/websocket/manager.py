@@ -390,6 +390,30 @@ class GameWebSocketManager:
             "player_name": player_name
         }
         await self.broadcast_to_game(message, game_id)
+        
+    async def notify_card_trade(
+        self, 
+        game_id: int, 
+        sender_id: int, 
+        sender_name: str,
+        recipient_id: int, 
+        recipient_name: str,
+        card_name: str
+    ):
+        """
+        Notifica a todos los jugadores del juego que un intercambio (trade) de carta fue iniciado o completado.
+        """
+        message = {
+            "type": "notify",
+            "description": "card_trade",
+            "sender_id": sender_id,
+            "sender_name": sender_name,
+            "recipient_id": recipient_id,
+            "recipient_name": recipient_name,
+            "card_name": card_name
+        }
+        await self.broadcast_to_game(message, game_id)
+
 
     async def broadcast_to_game(self, message: Any, game_id: int):
         """

@@ -152,3 +152,20 @@ class CardTradeResponse(BaseModel):
     
     player_id: int
     event_card_id: int
+
+
+class CardTradeRequest(BaseModel):
+    """Request to initiate a Card Trade event.
+
+    Fields:
+    - player_id: id of the selected player (the objective/recipient)
+    - event_card_id: id of the event card being played
+    """
+    player_id: int
+    event_card_id: int
+
+
+class CardTradeChooseRequest(BaseModel):
+    """Used by sender and recipient to choose which card participates in the trade."""
+    event_card_id: int
+    selected_card_id: int
