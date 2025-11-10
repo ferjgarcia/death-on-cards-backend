@@ -236,21 +236,21 @@ class GameWebSocketManager:
         
     async def notify_card_sent(
         self, game_id: int, sender_id: int, sender_name: str,
-        recipient_id: int, recipient_name: str, card_id: int, card_name: str
+        recipient_id: int, recipient_name: str, card_id: int, card_name: str 
     ):
         """
-        Notify all players that a card has been sent from one player to another.
+        Notifica a todos que una carta fue enviada de un jugador a otro.
+        (Versión corregida para el front-end)
         """
         message = {
             "type": "notify",
-            "description": "card_sended", 
-            "sender_id": sender_id,       
-            "sender_name": sender_name,   
+            "description": "card_sended",      
+            "sender_id": sender_id,          
+            "sender_name": sender_name,
             "recipient_id": recipient_id,
-            "recipient_name": recipient_name, 
-            "card_name": card_name
+            "recipient_name": recipient_name,
+            "card_name": card_name           
         }
-        
         await self.broadcast_to_game(message, game_id)
 
     async def notify_hide_secret(

@@ -605,7 +605,7 @@ async def transfer_revealed_secret_endpoint(
             detail=f"Internal error: {str(e)}"
         )
 
-@card_router.post("/event/send-card", response_model=SendCardResponse)
+@card_router.post("/event/send-card", status_code=status.HTTP_204_NO_CONTENT)
 async def send_card(
     send_card_request: SendCardRequest,
     db: Session = Depends(get_db),
@@ -641,9 +641,9 @@ async def send_card(
             card_id=sent_card.id,
             card_name=sent_card.name,
         )
-        
-        return {"sent_card": sent_card} 
-        
+
+        return
+
     except HTTPException as e:
         raise e
     except JWTError:
@@ -742,10 +742,10 @@ async def add_to_set_endpoint(
             status_code=500, detail=f"Internal error: {str(e)}"
         )
         
-@card_router.post("/card/event/card-trade", response_model=CardTradeResponse)
-async def card_trade_endpoint(
-    # request: AddToSetRequest,
-    db: Session = Depends(get_db),
-    token: str = Depends(oauth2_scheme),
-):
-    try:
+#@card_router.post("/card/event/card-trade", response_model=CardTradeResponse)
+#async def card_trade_endpoint(
+#    # request: AddToSetRequest,
+#    db: Session = Depends(get_db),
+#    token: str = Depends(oauth2_scheme),
+#):
+#    try:
