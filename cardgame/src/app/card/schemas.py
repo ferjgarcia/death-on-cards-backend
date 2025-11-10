@@ -146,3 +146,8 @@ class DelayEscapeRequest(BaseModel):
     """Request to play the 'Delay Escape' event card."""
 
     card_event_id: int
+
+class PointSuspicionRequest(BaseModel):
+    phase: int  # 1 para iniciar, 2 para votar
+    card_event_id: Optional[int] = None
+    player_selected_id: Optional[int] = None

@@ -32,6 +32,7 @@ from app.card.schemas import (
     DraftCardRequest,
     EarlyTrainRequest,
     AddToSetRequest,
+    PointSuspicionRequest,
 )
 from app.player.models import Player
 from app.player.services import PlayerService
@@ -798,6 +799,57 @@ async def add_to_set_endpoint(
         raise HTTPException(status_code=401, detail="Invalid token")
     except Exception as e:
         logger.error(f"Error adding to set: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Internal error: {str(e)}"
+        )
+
+@card_router.post("/event/point-suspicion")
+async def point_suspicion(
+    request: PointSuspicionRequest,
+    db: Session = Depends(get_db),
+    token: str = Depends(oauth2_scheme),
+):
+    """
+    Maneja el evento "Point your suspicions".
+    - Phase 1: Inicia la votación (requiere card_event_id)
+    - Phase 2: Recibe el voto de un jugador (requiere player_selected_id)
+    """
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        player_id = int(payload.get("sub"))
+        game_id = payload.get("game_id")
+
+        card_service = CardService(db)
+        
+        if request.phase == 1:
+            # --- FASE 1: Iniciar la votación ---
+            if request.card_event_id is None:
+                raise HTTPException(status_code=400, detail="Missing card_event_id for phase 1")
+                
+            result = await card_service.start_suspicion_vote(
+                game_id, player_id, request.card_event_id
+            )
+            return result
+
+        elif request.phase == 2:
+            # --- FASE 2: Recibir un voto ---
+            if request.player_selected_id is None:
+                raise HTTPException(status_code=400, detail="Missing player_selected_id for phase 2")
+                
+            result = await card_service.receive_suspicion_vote(
+                game_id, player_id, request.player_selected_id
+            )
+            return result
+        
+        else:
+            raise HTTPException(status_code=400, detail="Invalid phase number")
+
+    except HTTPException as e:
+        raise e
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception as e:
+        logger.error(f"Error playing Point Suspicion: {e}")
         raise HTTPException(
             status_code=500, detail=f"Internal error: {str(e)}"
         )

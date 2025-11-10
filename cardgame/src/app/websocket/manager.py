@@ -1,5 +1,5 @@
 from typing import Dict, Any
-from fastapi import WebSocket
+from fastapi import WebSocket, HTTPException
 import logging
 
 logger = logging.getLogger(__name__)
@@ -12,6 +12,7 @@ class GameWebSocketManager:
 
     def __init__(self):
         self.active_connections: Dict[int, Dict[str, WebSocket]] = {}
+        self.active_votes: Dict[int, Dict[int, int]] = {}
 
     async def connect(self, websocket: WebSocket,
                       game_id: int, player_id: str):
@@ -361,8 +362,6 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
-    # --- FIN DE LOS BLOQUES EN CONFLICTO ---
-
     async def notify_draft_refilled(self, game_id: int, new_cards: list):
         """
         Notifica a todos qué nuevas cartas rellenaron el draft.
@@ -419,6 +418,48 @@ class GameWebSocketManager:
         }
         await self.broadcast_to_game(message, game_id)
 
+    def clear_votes(self, game_id: int):
+        """Borra la mesa de votación para una partida."""
+        self.active_votes[game_id] = {}
+
+    def add_vote(self, game_id: int, voter_id: int, target_id: int):
+        """Agrega un voto. Lanza error si ya votó."""
+        if game_id not in self.active_votes:
+            self.active_votes[game_id] = {}
+            
+        if voter_id in self.active_votes[game_id]:
+            raise HTTPException(status_code=409, detail="Player has already voted")
+            
+        self.active_votes[game_id][voter_id] = target_id
+
+    def get_votes(self, game_id: int) -> Dict[int, int]:
+        return self.active_votes.get(game_id, {})
+
+    async def notify_point_suspicious_started(
+        self, game_id: int, player_id: int, player_name: str
+    ):
+        message = {
+            "type": "notify",
+            "description": "point_your_suspicion_started",
+            "player_id": player_id,
+            "player_name": player_name,
+            #"message": f"{player_name} jugó 'Apunta tus Sospechas'. ¡Todos a votar!"
+        }
+        await self.broadcast_to_game(message, game_id)
+
+    async def notify_suspicion_result(
+        self, game_id: int, target_id: int, target_name: str, votes_count: int
+    ):
+        message = {
+            "type": "notify",
+            "description": "point_your_suspicion_result",
+            "player_id": target_id,
+            #"target_name": target_name,
+            "votes": votes_count,
+            "player_selected": target_name,
+        }
+        await self.broadcast_to_game(message, game_id)
+        
     async def broadcast_to_game(self, message: Any, game_id: int):
         """
         Broadcasts a message to all players in a specific game.
