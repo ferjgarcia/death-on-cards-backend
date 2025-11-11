@@ -523,13 +523,13 @@ def test_look_into_ashes_endpoint_success(
     mock_service_response = {
         "top_discards": [
             {
-                "card_id": 101,
+                "id": 101,
                 "name": "Card A",
                 "type": "ACTION",
                 "is_infected": False,
             },
             {
-                "card_id": 102,
+                "id": 102,
                 "name": "Card B",
                 "type": "PANIC",
                 "is_infected": True,
@@ -541,8 +541,8 @@ def test_look_into_ashes_endpoint_success(
     # Based on the error context, the schema only exposes the 'name' field within top_discards.
     expected_endpoint_response = {
         "top_discards": [
-            {"name": "Card A"},
-            {"name": "Card B"},
+            {"id": 101, "name": "Card A"},
+            {"id": 102, "name": "Card B"},
         ]
     }
 
@@ -677,3 +677,55 @@ def test_look_into_ashes_endpoint_internal_error(
         assert response.status_code == 500
         # The detail should include the internal error message
         assert response.json()["detail"] == f"Internal error: {error_message}"
+
+
+@pytest.mark.asyncio
+async def test_look_into_ashes_endpoint_success_take_card(
+    client: TestClient, monkeypatch
+):
+    fake_player_id = 1
+    fake_game_id = 42
+    fake_token = "valid.token"
+    fake_event_card_id = 13
+    fake_selected_card_id = 17
+
+    monkeypatch.setattr(
+        "jose.jwt.decode",
+        lambda *args, **kwargs: {
+            "sub": str(fake_player_id),
+            "game_id": fake_game_id,
+        },
+    )
+
+    with patch("app.card.endpoints.PlayerService") as MockPlayerService:
+        mock_player_service = MockPlayerService.return_value
+        mock_player_service.get_info_player.return_value = MagicMock(name="pepa")
+
+        with patch("app.card.endpoints.CardService") as MockCardService:
+            mock_service = MockCardService.return_value
+
+            mock_service.add_card_from_discard_to_hand.return_value = MagicMock(name="Dead card folly")
+
+            with patch("app.card.endpoints.websocket_manager.notify_card_taken_from_discard", new_callable=AsyncMock) as mock_ws:
+
+                response = client.post(
+                    "/card/event/last-five-discard",
+                    json={
+                        "card_event_id": fake_event_card_id,
+                        "selected_card_id": fake_selected_card_id 
+                    },
+                    headers={"Authorization": f"Bearer {fake_token}"},
+                )
+
+                assert response.status_code == 200
+
+                assert response.json() == {"top_discards": []}
+                
+                mock_service.add_card_from_discard_to_hand.assert_called_once_with(
+                    fake_game_id,
+                    fake_player_id,
+                    fake_event_card_id,
+                    fake_selected_card_id
+                )
+                
+                mock_ws.assert_called_once()
